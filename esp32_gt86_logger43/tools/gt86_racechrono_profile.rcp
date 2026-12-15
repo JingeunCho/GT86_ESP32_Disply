@@ -1,0 +1,166 @@
+{
+  "fileVersion": 2,
+  "device": {
+    "name": "GT86-CAN-Logger",
+    "type": "ble",
+    "serviceUuid": "00001ff8-0000-1000-8000-00805f9b34fb",
+    "dataCharUuid": "00000001-0000-1000-8000-00805f9b34fb",
+    "filterCharUuid": "00000002-0000-1000-8000-00805f9b34fb",
+    "baudRate": 500000
+  },
+  "channels": [
+    {
+      "name": "Engine RPM",
+      "channelId": "engine_rpm",
+      "canId": "0x140",
+      "unit": "rpm",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 2, 2) & 0x3FFF",
+      "comment": "GT86 FA20 Engine RPM (ID 0x140, bytes 2-3 Little-Endian, 14-bit unsigned)"
+    },
+    {
+      "name": "Throttle Position",
+      "channelId": "throttle_position",
+      "canId": "0x140",
+      "unit": "%",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUint(raw, 0, 1) * 100 / 255",
+      "comment": "Driver accelerator pedal position (ID 0x140, byte 0, 0..255 -> 0..100%)"
+    },
+    {
+      "name": "Vehicle Speed",
+      "channelId": "speed",
+      "canId": "0x0D1",
+      "unit": "km/h",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 0, 2) * 0.015694",
+      "comment": "High-accuracy vehicle speed from ABS cluster (ID 0x0D1, bytes 0-1 Little-Endian)"
+    },
+    {
+      "name": "Steering Angle",
+      "channelId": "steering_angle",
+      "canId": "0x0D0",
+      "unit": "deg",
+      "updateIntervalMs": 10,
+      "equation": "bytesToIntLe(raw, 0, 2) * -0.1",
+      "comment": "Steering wheel angle (ID 0x0D0, bytes 0-1 Little-Endian Signed, -540 to +540 deg)"
+    },
+    {
+      "name": "Brake Pressure",
+      "channelId": "brake_pressure",
+      "canId": "0x0D1",
+      "unit": "bar",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUint(raw, 2, 1) * 1.28",
+      "comment": "Brake master cylinder fluid pressure (ID 0x0D1, byte 2, 1.28 bar/LSB)"
+    },
+    {
+      "name": "Coolant Temperature",
+      "channelId": "coolant_temp",
+      "canId": "0x360",
+      "unit": "C",
+      "updateIntervalMs": 100,
+      "equation": "bytesToUint(raw, 0, 1) - 40",
+      "comment": "Engine coolant water temperature ECT (ID 0x360, byte 0, deg C offset -40)"
+    },
+    {
+      "name": "Engine Oil Temperature",
+      "channelId": "oil_temp",
+      "canId": "0x361",
+      "unit": "C",
+      "updateIntervalMs": 100,
+      "equation": "bytesToUint(raw, 0, 1) - 40",
+      "comment": "Engine oil temperature EOT (ID 0x361, byte 0, deg C offset -40)"
+    },
+    {
+      "name": "Engine Oil Temperature (OEM 360)",
+      "channelId": "oil_temp_360",
+      "canId": "0x360",
+      "unit": "C",
+      "updateIntervalMs": 100,
+      "equation": "bytesToUint(raw, 2, 1) - 40",
+      "comment": "Engine oil temperature from OEM broadcast (ID 0x360, byte 2, deg C offset -40)"
+    },
+    {
+      "name": "Engine Oil Pressure",
+      "channelId": "oil_pressure",
+      "canId": "0x361",
+      "unit": "bar",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 2, 2) * 0.01",
+      "comment": "Synthesized real-time external oil pressure (ID 0x361, bytes 2-3 Little-Endian, 0.01 bar/LSB)"
+    },
+    {
+      "name": "Engine Oil Pressure (Dedicated 2D0)",
+      "channelId": "oil_pressure_2d0",
+      "canId": "0x2D0",
+      "unit": "bar",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 0, 2) * 0.01",
+      "comment": "Dedicated telemetry oil pressure channel (ID 0x2D0, bytes 0-1 Little-Endian, 0.01 bar/LSB)"
+    },
+    {
+      "name": "Gear Position",
+      "channelId": "gear",
+      "canId": "0x361",
+      "unit": "",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUint(raw, 4, 1)",
+      "comment": "Calculated manual gear position (ID 0x361, byte 4, 0=N, 1=1st, ..., 6=6th, 7=R)"
+    },
+    {
+      "name": "Fuel Level",
+      "channelId": "fuel_level",
+      "canId": "0x361",
+      "unit": "%",
+      "updateIntervalMs": 500,
+      "equation": "bytesToUint(raw, 1, 1)",
+      "comment": "Fuel tank level percentage (ID 0x361, byte 1, 0..100%)"
+    },
+    {
+      "name": "Battery Voltage",
+      "channelId": "battery_voltage",
+      "canId": "0x361",
+      "unit": "V",
+      "updateIntervalMs": 500,
+      "equation": "bytesToUintLe(raw, 5, 2) / 1000.0",
+      "comment": "Vehicle 12V electrical bus voltage (ID 0x361, bytes 5-6 Little-Endian mV)"
+    },
+    {
+      "name": "Wheel Speed FL",
+      "channelId": "wheel_speed_fl",
+      "canId": "0x0D4",
+      "unit": "km/h",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 0, 2) * 0.05747",
+      "comment": "Front-Left wheel individual speed (ID 0x0D4, bytes 0-1 Little-Endian, 0.05747 km/h/LSB)"
+    },
+    {
+      "name": "Wheel Speed FR",
+      "channelId": "wheel_speed_fr",
+      "canId": "0x0D4",
+      "unit": "km/h",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 2, 2) * 0.05747",
+      "comment": "Front-Right wheel individual speed (ID 0x0D4, bytes 2-3 Little-Endian, 0.05747 km/h/LSB)"
+    },
+    {
+      "name": "Wheel Speed RL",
+      "channelId": "wheel_speed_rl",
+      "canId": "0x0D4",
+      "unit": "km/h",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 4, 2) * 0.05747",
+      "comment": "Rear-Left wheel individual speed (ID 0x0D4, bytes 4-5 Little-Endian, 0.05747 km/h/LSB)"
+    },
+    {
+      "name": "Wheel Speed RR",
+      "channelId": "wheel_speed_rr",
+      "canId": "0x0D4",
+      "unit": "km/h",
+      "updateIntervalMs": 20,
+      "equation": "bytesToUintLe(raw, 6, 2) * 0.05747",
+      "comment": "Rear-Right wheel individual speed (ID 0x0D4, bytes 6-7 Little-Endian, 0.05747 km/h/LSB)"
+    }
+  ]
+}

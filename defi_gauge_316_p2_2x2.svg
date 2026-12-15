@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 320" width="820" height="320" style="background:#000000; font-family:'Segoe UI', -apple-system, sans-serif;">
+  <defs>
+    <pattern id="dot-p2-fill" width="8" height="24" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="5.5" height="24" fill="#FFFFFF" rx="1"/>
+      <rect x="5.5" y="0" width="2.5" height="24" fill="#000000"/>
+    </pattern>
+    <pattern id="dot-p2-bg" width="8" height="24" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="5.5" height="24" fill="#131720" rx="1"/>
+      <rect x="5.5" y="0" width="2.5" height="24" fill="#000000"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="1" y="1" width="818" height="318" rx="6" fill="#050608" stroke="#1C222E" stroke-width="2"/>
+
+  <!-- Page Indicator Badge -->
+  <g transform="translate(730, 8)">
+    <rect x="0" y="0" width="82" height="18" rx="3" fill="#141822" stroke="#252F40" stroke-width="1"/>
+    <text x="41" y="13" fill="#00FF88" font-size="10" font-weight="900" text-anchor="middle" letter-spacing="1">PAGE 2 / 2</text>
+  </g>
+
+  <!-- ======================================================== -->
+  <!-- PAGE 2: 2 x 2 GRID CELLS (TRIP COMPUTER)                 -->
+  <!-- ======================================================== -->
+
+  <!-- [CELL 1: 좌측 상단 - TRIP DIST] -->
+  <g transform="translate(6, 6)">
+    <rect x="0" y="0" width="401" height="151" rx="6" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+    <g transform="translate(18, 14)">
+      <!-- Tab & Label -->
+      <rect x="0" y="2" width="68" height="22" rx="3" fill="#FFFFFF"/>
+      <text x="34" y="17" fill="#000000" font-size="12" font-weight="900" text-anchor="middle">TRIP A</text>
+      <text x="80" y="18" fill="#8FA0B5" font-size="16" font-weight="800">DISTANCE</text>
+      <text x="365" y="18" fill="#4B5668" font-size="11" font-weight="700" text-anchor="end">[HOLD RST]</text>
+
+      <!-- Huge Distance Number -->
+      <text x="310" y="72" fill="#FFFFFF" font-size="52" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">142.8</text>
+      <text x="365" y="70" fill="#78889E" font-size="24" font-weight="800">km</text>
+
+      <line x1="0" y1="92" x2="365" y2="92" stroke="#161B24" stroke-width="1.5"/>
+      <text x="0" y="112" fill="#4B5668" font-size="12" font-weight="700">TOTAL ODO: 48,250 km</text>
+    </g>
+  </g>
+
+  <!-- [CELL 2: 우측 상단 - AVG FUEL] -->
+  <g transform="translate(413, 6)">
+    <rect x="0" y="0" width="401" height="151" rx="6" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+    <g transform="translate(18, 14)">
+      <text x="0" y="24" fill="#8FA0B5" font-size="18" font-weight="900" letter-spacing="1">AVG FUEL (평균)</text>
+      <text x="290" y="32" fill="#FFFFFF" font-size="50" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">11.4</text>
+      <text x="365" y="30" fill="#78889E" font-size="22" font-weight="800">km/L</text>
+
+      <!-- 11.4 / 20 = 57% -> 365 * 0.57 = 208px -->
+      <rect x="0" y="52" width="365" height="24" rx="3" fill="url(#dot-p2-bg)"/>
+      <rect x="0" y="52" width="208" height="24" rx="3" fill="url(#dot-p2-fill)"/>
+
+      <text x="0" y="93" fill="#4B5668" font-size="11" font-weight="700">0</text>
+      <text x="182" y="93" fill="#4B5668" font-size="11" font-weight="700" text-anchor="middle">10</text>
+      <text x="365" y="93" fill="#4B5668" font-size="11" font-weight="700" text-anchor="end">20 km/L</text>
+    </g>
+  </g>
+
+  <!-- [CELL 3: 좌측 하단 - INST FUEL] -->
+  <g transform="translate(6, 163)">
+    <rect x="0" y="0" width="401" height="151" rx="6" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+    <g transform="translate(18, 14)">
+      <text x="0" y="24" fill="#8FA0B5" font-size="18" font-weight="900" letter-spacing="1">INST FUEL (순간)</text>
+      <text x="290" y="32" fill="#FFFFFF" font-size="50" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">13.8</text>
+      <text x="365" y="30" fill="#78889E" font-size="22" font-weight="800">km/L</text>
+
+      <!-- 13.8 / 20 = 69% -> 365 * 0.69 = 252px -->
+      <rect x="0" y="52" width="365" height="24" rx="3" fill="url(#dot-p2-bg)"/>
+      <rect x="0" y="52" width="252" height="24" rx="3" fill="url(#dot-p2-fill)"/>
+
+      <text x="0" y="93" fill="#4B5668" font-size="11" font-weight="700">0</text>
+      <text x="182" y="93" fill="#4B5668" font-size="11" font-weight="700" text-anchor="middle">10</text>
+      <text x="365" y="93" fill="#4B5668" font-size="11" font-weight="700" text-anchor="end">20 km/L</text>
+    </g>
+  </g>
+
+  <!-- [CELL 4: 우측 하단 - SYS VOLT & AUX] -->
+  <g transform="translate(413, 163)">
+    <rect x="0" y="0" width="401" height="151" rx="6" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+    <g transform="translate(18, 14)">
+      <text x="0" y="24" fill="#8FA0B5" font-size="18" font-weight="900" letter-spacing="1">SYS VOLTAGE</text>
+      <text x="310" y="32" fill="#FFFFFF" font-size="50" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">14.2</text>
+      <text x="365" y="30" fill="#78889E" font-size="24" font-weight="800">V</text>
+
+      <!-- Volt Bar (10.0V ~ 16.0V, 14.2V is 70% -> 255px) -->
+      <rect x="0" y="52" width="365" height="24" rx="3" fill="url(#dot-p2-bg)"/>
+      <rect x="0" y="52" width="255" height="24" rx="3" fill="url(#dot-p2-fill)"/>
+
+      <!-- Safe Zone line (13.5V ~ 14.5V) -->
+      <line x1="213" y1="46" x2="213" y2="82" stroke="#00FF66" stroke-width="2"/>
+      <line x1="273" y1="46" x2="273" y2="82" stroke="#00FF66" stroke-width="2"/>
+
+      <text x="0" y="93" fill="#4B5668" font-size="11" font-weight="700">10.0V</text>
+      <text x="243" y="93" fill="#00FF66" font-size="11" font-weight="800" text-anchor="middle">NORMAL (14.2)</text>
+      <text x="365" y="93" fill="#4B5668" font-size="11" font-weight="700" text-anchor="end">16.0V</text>
+    </g>
+  </g>
+
+</svg>

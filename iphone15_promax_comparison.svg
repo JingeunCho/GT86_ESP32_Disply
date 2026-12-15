@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 2796 1290" width="2796" height="1290" style="background:#000000; font-family:'Segoe UI', -apple-system, sans-serif;">
+  <defs>
+    <pattern id="ip-dot-fill" width="7" height="24" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="4.8" height="24" fill="#FFFFFF" rx="1"/>
+      <rect x="4.8" y="0" width="2.2" height="24" fill="#000000"/>
+    </pattern>
+    <pattern id="ip-dot-bg" width="7" height="24" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="4.8" height="24" fill="#131720" rx="1"/>
+      <rect x="4.8" y="0" width="2.2" height="24" fill="#000000"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="2796" height="1290" fill="#050608"/>
+
+  <!-- ======================================================== -->
+  <!-- HEADER FOR iPHONE 15 PRO MAX (2796 x 1290 Landscape)     -->
+  <!-- ======================================================== -->
+  <g transform="translate(60, 40)">
+    <rect x="0" y="0" width="2676" height="90" rx="14" fill="#0A0E16" stroke="#1D2636" stroke-width="2"/>
+    <text x="40" y="45" fill="#FFFFFF" font-size="28" font-weight="900" letter-spacing="1">TOYOTA 86 // DEFI FD 디스플레이 3종 종합 비교</text>
+    <text x="40" y="72" fill="#7D8EA6" font-size="15" font-weight="600">아이폰 15 Pro Max (6.7" Super Retina XDR, 460 PPI) &amp; 32" QHD 전용</text>
+    
+    <rect x="2060" y="20" width="576" height="50" rx="8" fill="#121824" stroke="#00FF88" stroke-width="1.5"/>
+    <text x="2348" y="44" fill="#00FF88" font-size="15" font-weight="800" text-anchor="middle">📱 iPhone 15 Pro Max 최적화 해상도</text>
+    <text x="2348" y="62" fill="#A4B3C6" font-size="12" font-weight="600" text-anchor="middle">2796 × 1290 px // 가로 모드 전체화면</text>
+  </g>
+
+  <!-- ======================================================== -->
+  <!-- 3 CARDS LAYOUT (3.16" vs 4.3" vs 5.0")                   -->
+  <!-- ======================================================== -->
+
+  <!-- CARD 1: 3.16인치 DEFI FD 5항목 텍스트 모드 -->
+  <g transform="translate(60, 155)">
+    <rect x="0" y="0" width="865" height="1080" rx="16" fill="#090C12" stroke="#00E5FF" stroke-width="2"/>
+    
+    <!-- Title -->
+    <rect x="25" y="25" width="160" height="34" rx="6" fill="#102233"/>
+    <text x="105" y="48" fill="#00E5FF" font-size="16" font-weight="900" text-anchor="middle">1. 3.16인치</text>
+    <text x="200" y="50" fill="#FFF" font-size="22" font-weight="900">820 × 320 px</text>
+    <text x="25" y="85" fill="#00FF88" font-size="14" font-weight="800">★ [Defi 순정 텍스트 모드] 수온/유온/유압 + 순간/평균연비</text>
+
+    <!-- Scale Frame (실측 7.5cm x 2.9cm 체감) -->
+    <g transform="translate(25, 110)">
+      <rect x="0" y="0" width="815" height="420" rx="10" fill="#000000" stroke="#1D2433" stroke-width="1.5"/>
+      
+      <!-- Render 820x320 at scale ~0.98 for card fit -->
+      <g transform="translate(8, 50) scale(0.97)">
+        <rect width="820" height="320" fill="#000000"/>
+        
+        <!-- Top Row -->
+        <g transform="translate(25, 20)">
+          <text x="0" y="20" fill="#A0AAB8" font-size="16" font-weight="900">WATER T.</text>
+          <text x="235" y="18" fill="#758296" font-size="16" font-weight="800" text-anchor="end">℃</text>
+          <text x="235" y="96" fill="#FFFFFF" font-size="74" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">92</text>
+        </g>
+        <line x1="275" y1="20" x2="275" y2="135" stroke="#161A22" stroke-width="1.5"/>
+
+        <g transform="translate(295, 20)">
+          <text x="0" y="20" fill="#A0AAB8" font-size="16" font-weight="900">OIL T.</text>
+          <text x="235" y="18" fill="#758296" font-size="16" font-weight="800" text-anchor="end">℃</text>
+          <text x="235" y="96" fill="#FFFFFF" font-size="74" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">105</text>
+        </g>
+        <line x1="545" y1="20" x2="545" y2="135" stroke="#161A22" stroke-width="1.5"/>
+
+        <g transform="translate(565, 20)">
+          <text x="0" y="20" fill="#A0AAB8" font-size="16" font-weight="900">OIL P.</text>
+          <text x="230" y="18" fill="#758296" font-size="15" font-weight="800" text-anchor="end">bar</text>
+          <text x="230" y="96" fill="#FFFFFF" font-size="70" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">5.20</text>
+        </g>
+        <line x1="20" y1="150" x2="800" y2="150" stroke="#1A202A" stroke-width="1.5"/>
+
+        <!-- Bottom Row -->
+        <g transform="translate(35, 170)">
+          <text x="0" y="24" fill="#A0AAB8" font-size="20" font-weight="900">INST FUEL</text>
+          <text x="350" y="20" fill="#758296" font-size="18" font-weight="800" text-anchor="end">km/L</text>
+          <text x="350" y="112" fill="#FFFFFF" font-size="86" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">13.8</text>
+        </g>
+        <line x1="410" y1="165" x2="410" y2="305" stroke="#161A22" stroke-width="1.5"/>
+
+        <g transform="translate(440, 170)">
+          <text x="0" y="24" fill="#A0AAB8" font-size="20" font-weight="900">AVG FUEL</text>
+          <text x="350" y="20" fill="#758296" font-size="18" font-weight="800" text-anchor="end">km/L</text>
+          <text x="350" y="112" fill="#FFFFFF" font-size="86" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">11.4</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- Description & Specs -->
+    <g transform="translate(25, 560)">
+      <rect x="0" y="0" width="815" height="490" rx="10" fill="#0E121A" stroke="#1B2230"/>
+      <text x="25" y="40" fill="#00E5FF" font-size="18" font-weight="900">💡 3.16인치 텍스트 모드 핵심 분석:</text>
+      
+      <text x="25" y="80" fill="#FFCC00" font-size="15" font-weight="800">📐 실측 물리 크기: 가로 7.5cm × 세로 2.9cm (278.5 DPI)</text>
+      <text x="25" y="110" fill="#FFFFFF" font-size="14" font-weight="700">✔ 86pt 초대형 폰트로 시인성 완전 종결</text>
+      <text x="45" y="135" fill="#8FA0B5" font-size="13">바 그래프를 빼고 텍스트에만 집중하여 7.5cm 실물 크기에서도 숫자가 엄청나게 크게 보입니다.</text>
+      
+      <text x="25" y="175" fill="#FFFFFF" font-size="14" font-weight="700">✔ Defi ADVANCE FD 순정 룩앤필 100% 일치</text>
+      <text x="45" y="200" fill="#8FA0B5" font-size="13">각진 산세리프 라벨 + 우측 정렬 단위 + 퓨어 화이트 볼드 숫자 구도 완벽 구현.</text>
+      
+      <text x="25" y="240" fill="#FFFFFF" font-size="14" font-weight="700">✔ 도요타 86 실내 장착 적합도: 최상</text>
+      <text x="45" y="265" fill="#8FA0B5" font-size="13">세로 높이가 2.9cm로 얇아 전방 시야 간섭이 0%이며 계기판 클러스터 하단에 순정처럼 밀착됩니다.</text>
+
+      <rect x="25" y="310" width="765" height="150" rx="8" fill="#131924" stroke="#253246"/>
+      <text x="45" y="340" fill="#00FF88" font-size="15" font-weight="800">📱 아이폰 15 Pro Max에서 실물 크기 보는 법:</text>
+      <text x="45" y="370" fill="#C0D0E5" font-size="13">아이폰 가로 모드에서 화면의 가로 약 절반 크기(7.5cm)에 해당합니다.</text>
+      <text x="45" y="395" fill="#C0D0E5" font-size="13">함께 생성된 html 파일을 사파리에서 열면 실제 자를 대어 실물 크기를 바로 체감할 수 있습니다.</text>
+    </g>
+  </g>
+
+  <!-- CARD 2: 4.3인치 마진리스 6:4 모드 -->
+  <g transform="translate(965, 155)">
+    <rect x="0" y="0" width="865" height="1080" rx="16" fill="#090C12" stroke="#FF8800" stroke-width="2"/>
+    
+    <rect x="25" y="25" width="160" height="34" rx="6" fill="#301A10"/>
+    <text x="105" y="48" fill="#FF8800" font-size="16" font-weight="900" text-anchor="middle">2. 4.3인치</text>
+    <text x="200" y="50" fill="#FFF" font-size="22" font-weight="900">480 × 272 px</text>
+    <text x="25" y="85" fill="#FFAA00" font-size="14" font-weight="800">마진 최소화 6:4 모드 (수직 중앙정렬)</text>
+
+    <!-- Scale Frame (실측 9.5cm x 5.4cm 체감) -->
+    <g transform="translate(25, 110)">
+      <rect x="0" y="0" width="815" height="420" rx="10" fill="#000000" stroke="#1D2433" stroke-width="1.5"/>
+      
+      <!-- Render 480x272 at scale ~1.5 -->
+      <g transform="translate(45, 10) scale(1.5)">
+        <rect width="480" height="272" fill="#050608"/>
+        <!-- Left 60% -->
+        <rect x="3" y="3" width="284" height="266" fill="#0A0D13"/>
+        <g transform="translate(14, 18)">
+          <text x="0" y="16" fill="#8FA0B5" font-size="15" font-weight="900">WATER</text>
+          <text x="232" y="18" fill="#FFF" font-size="32" font-weight="900" text-anchor="end">92</text>
+          <text x="260" y="16" fill="#758296" font-size="15" font-weight="800" text-anchor="end">℃</text>
+          <rect x="0" y="26" width="260" height="18" fill="url(#ip-dot-fill)"/>
+        </g>
+        <g transform="translate(14, 108)">
+          <text x="0" y="16" fill="#8FA0B5" font-size="15" font-weight="900">OIL TEMP</text>
+          <text x="232" y="18" fill="#FFF" font-size="32" font-weight="900" text-anchor="end">105</text>
+          <text x="260" y="16" fill="#758296" font-size="15" font-weight="800" text-anchor="end">℃</text>
+          <rect x="0" y="26" width="260" height="18" fill="url(#ip-dot-fill)"/>
+        </g>
+        <g transform="translate(14, 196)">
+          <text x="0" y="16" fill="#8FA0B5" font-size="15" font-weight="900">OIL PRESS</text>
+          <text x="230" y="18" fill="#FFF" font-size="30" font-weight="900" text-anchor="end">5.20</text>
+          <text x="260" y="16" fill="#758296" font-size="14" font-weight="800" text-anchor="end">bar</text>
+          <rect x="0" y="26" width="260" height="18" fill="url(#ip-dot-fill)"/>
+        </g>
+        <!-- Right 40% -->
+        <rect x="289" y="3" width="188" height="266" fill="#0A0D13"/>
+        <text x="301" y="28" fill="#FFF" font-size="12" font-weight="900">TRIP A</text>
+        <text x="467" y="62" fill="#FFF" font-size="22" font-weight="900" text-anchor="end">142.8 km</text>
+        <text x="467" y="105" fill="#FFF" font-size="22" font-weight="900" text-anchor="end">11.4 k/L</text>
+        <text x="467" y="160" fill="#FFF" font-size="22" font-weight="900" text-anchor="end">13.8 k/L</text>
+        <text x="467" y="222" fill="#FFF" font-size="20" font-weight="900" text-anchor="end">14.2V</text>
+      </g>
+    </g>
+
+    <g transform="translate(25, 560)">
+      <rect x="0" y="0" width="815" height="490" rx="10" fill="#0E121A" stroke="#1B2230"/>
+      <text x="25" y="40" fill="#FF8800" font-size="18" font-weight="900">💡 4.3인치 디스플레이 분석:</text>
+      
+      <text x="25" y="80" fill="#FFCC00" font-size="15" font-weight="800">📐 실측 물리 크기: 가로 9.5cm × 세로 5.4cm (128.3 DPI)</text>
+      <text x="25" y="110" fill="#FFFFFF" font-size="14" font-weight="700">✔ 화면 면적의 안정감</text>
+      <text x="45" y="135" fill="#8FA0B5" font-size="13">세로 높이가 5.4cm로 3.16인치보다 1.8배 커서 운전석에서 멀리 두어도 편안하게 보입니다.</text>
+      
+      <text x="25" y="175" fill="#FFFFFF" font-size="14" font-weight="700">✔ DIY 제작 편의성 1위</text>
+      <text x="45" y="200" fill="#8FA0B5" font-size="13">ESP32-8048S043 등 통합 기판이 매우 흔하여 납땜이나 결선 작업이 가장 간단합니다.</text>
+      
+      <text x="25" y="240" fill="#FFAA00" font-size="14" font-weight="700">⚠️ 고려할 점: 480px 가로폭</text>
+      <text x="45" y="265" fill="#8FA0B5" font-size="13">가로 해상도가 480px이라 바 그래프 길이가 다소 짧아 Defi 롱 바 느낌은 덜합니다.</text>
+    </g>
+  </g>
+
+  <!-- CARD 3: 5.0인치 대화면 6:4 모드 -->
+  <g transform="translate(1870, 155)">
+    <rect x="0" y="0" width="865" height="1080" rx="16" fill="#090C12" stroke="#00FF88" stroke-width="2"/>
+    
+    <rect x="25" y="25" width="160" height="34" rx="6" fill="#103020"/>
+    <text x="105" y="48" fill="#00FF88" font-size="16" font-weight="900" text-anchor="middle">3. 5.0인치</text>
+    <text x="200" y="50" fill="#FFF" font-size="22" font-weight="900">800 × 480 px</text>
+    <text x="25" y="85" fill="#00FF88" font-size="14" font-weight="800">★ [종합 1위] 54pt 초대형 폰트 &amp; 도트 바</text>
+
+    <!-- Scale Frame (실측 10.9cm x 6.5cm 체감) -->
+    <g transform="translate(25, 110)">
+      <rect x="0" y="0" width="815" height="420" rx="10" fill="#000000" stroke="#1D2433" stroke-width="1.5"/>
+      
+      <!-- Render 800x480 at scale ~0.84 -->
+      <g transform="translate(70, 10) scale(0.84)">
+        <rect width="800" height="480" fill="#050608"/>
+        <!-- Left 60% -->
+        <rect x="4" y="4" width="470" height="472" fill="#0A0D13"/>
+        <g transform="translate(18, 36)">
+          <text x="0" y="24" fill="#8FA0B5" font-size="22" font-weight="900">WATER TEMP</text>
+          <text x="380" y="26" fill="#FFF" font-size="52" font-weight="900" text-anchor="end">92</text>
+          <text x="434" y="24" fill="#78889E" font-size="24" font-weight="800">℃</text>
+          <rect x="0" y="44" width="434" height="30" fill="url(#ip-dot-fill)"/>
+        </g>
+        <g transform="translate(18, 192)">
+          <text x="0" y="24" fill="#8FA0B5" font-size="22" font-weight="900">OIL TEMP</text>
+          <text x="380" y="26" fill="#FFF" font-size="52" font-weight="900" text-anchor="end">105</text>
+          <text x="434" y="24" fill="#78889E" font-size="24" font-weight="800">℃</text>
+          <rect x="0" y="44" width="434" height="30" fill="url(#ip-dot-fill)"/>
+        </g>
+        <g transform="translate(18, 350)">
+          <text x="0" y="24" fill="#8FA0B5" font-size="22" font-weight="900">OIL PRESS</text>
+          <text x="380" y="26" fill="#FFF" font-size="50" font-weight="900" text-anchor="end">5.20</text>
+          <text x="434" y="24" fill="#78889E" font-size="22" font-weight="800">bar</text>
+          <rect x="0" y="44" width="434" height="30" fill="url(#ip-dot-fill)"/>
+        </g>
+        <!-- Right 40% -->
+        <rect x="478" y="4" width="318" height="472" fill="#0A0D13"/>
+        <text x="496" y="38" fill="#FFF" font-size="16" font-weight="900">TRIP A</text>
+        <text x="778" y="104" fill="#FFF" font-size="38" font-weight="900" text-anchor="end">142.8 km</text>
+        <text x="778" y="174" fill="#FFF" font-size="36" font-weight="900" text-anchor="end">11.4 k/L</text>
+        <text x="778" y="272" fill="#FFF" font-size="36" font-weight="900" text-anchor="end">13.8 k/L</text>
+        <text x="778" y="444" fill="#FFF" font-size="32" font-weight="900" text-anchor="end">14.2V</text>
+      </g>
+    </g>
+
+    <g transform="translate(25, 560)">
+      <rect x="0" y="0" width="815" height="490" rx="10" fill="#0E121A" stroke="#1B2230"/>
+      <text x="25" y="40" fill="#00FF88" font-size="18" font-weight="900">💡 5.0인치 대화면 분석:</text>
+      
+      <text x="25" y="80" fill="#FFCC00" font-size="15" font-weight="800">📐 실측 물리 크기: 가로 10.9cm × 세로 6.5cm (186.6 DPI)</text>
+      <text x="25" y="110" fill="#FFFFFF" font-size="14" font-weight="700">✔ 시인성 &amp; 정보량 완벽 종결 (54pt 폰트)</text>
+      <text x="45" y="135" fill="#8FA0B5" font-size="13">도요타 86 센터페시아 중앙에 거치했을 때 트랙 주행 중 시야 분산 없이 모든 수치가 꽂힙니다.</text>
+      
+      <text x="25" y="175" fill="#FFFFFF" font-size="14" font-weight="700">✔ 800x480 고해상도 + 30px 두께 도트 바</text>
+      <text x="45" y="200" fill="#8FA0B5" font-size="13">Defi 감성의 긴 도트 바와 대형 숫자가 동시에 공존할 수 있는 유일한 규격입니다.</text>
+      
+      <text x="25" y="240" fill="#FFFFFF" font-size="14" font-weight="700">✔ ESP32-8048S050 보드로 쉽게 완성</text>
+      <text x="45" y="265" fill="#8FA0B5" font-size="13">알리익스프레스/국내몰에서 2만원대에 완제품 보드를 바로 구할 수 있습니다.</text>
+    </g>
+  </g>
+
+</svg>

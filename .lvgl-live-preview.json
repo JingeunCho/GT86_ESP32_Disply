@@ -1,0 +1,28 @@
+{
+    "mainFile": "esp32_gt86_logger43/components/gt86_display/gt86_defi_ui_43.c",
+    "width": 800,
+    "height": 480,
+    "lvglVersion": "9.6.0",
+    "includePaths": [
+        "esp32_gt86_logger43/components/gt86_display/include",
+        "esp32_gt86_logger43/components/gt86_display",
+        "esp32_gt86_logger43/main",
+        "esp32_gt86_logger43/components/gt86_can/include",
+        "esp32_gt86_logger43/components/gt86_engine/include",
+        "esp32_gt86_logger43/components/gt86_trip_fuel/include",
+        "esp32_gt86_logger43/components/gt86_lap_timer/include"
+    ],
+    "defines": [
+        "LV_FONT_MONTSERRAT_12=1",
+        "LV_FONT_MONTSERRAT_14=1",
+        "LV_FONT_MONTSERRAT_16=1",
+        "LV_FONT_MONTSERRAT_18=1",
+        "LV_FONT_MONTSERRAT_20=1",
+        "LV_FONT_MONTSERRAT_24=1",
+        "LV_FONT_MONTSERRAT_28=1",
+        "LV_FONT_MONTSERRAT_32=1",
+        "LV_FONT_MONTSERRAT_40=1",
+        "LV_FONT_MONTSERRAT_48=1",
+        "LV_MEM_SIZE=524288U"
+    ]
+}

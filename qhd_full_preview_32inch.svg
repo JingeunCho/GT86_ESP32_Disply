@@ -1,0 +1,362 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 2560 1440" width="2560" height="1440" style="background:#080A0E; font-family:'Segoe UI', -apple-system, sans-serif;">
+  <defs>
+    <!-- Gradients -->
+    <linearGradient id="qhd-red" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5500"/>
+      <stop offset="100%" stop-color="#FF0033"/>
+    </linearGradient>
+    <linearGradient id="qhd-blue" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00D2FF"/>
+      <stop offset="100%" stop-color="#0066FF"/>
+    </linearGradient>
+    <linearGradient id="qhd-green" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00FF88"/>
+      <stop offset="100%" stop-color="#009944"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ======================================================== -->
+  <!-- 1. MAIN HEADER                                           -->
+  <!-- ======================================================== -->
+  <g transform="translate(80, 50)">
+    <rect x="0" y="0" width="2400" height="84" rx="10" fill="#10141D" stroke="#222B3D" stroke-width="2"/>
+    <text x="35" y="52" fill="#FFFFFF" font-size="28" font-weight="900" letter-spacing="1">TOYOTA 86 // 3.16인치 DEFI FD 3분할 게이지 (4 : 3 : 3 비율 레이아웃)</text>
+    <text x="2360" y="52" fill="#00E5FF" font-size="20" font-weight="700" text-anchor="end">32인치 16:9 QHD (2560 × 1440, 약 91.8 DPI) 기준 실물 크기 검증</text>
+  </g>
+
+  <!-- ======================================================== -->
+  <!-- 2. SECTION A: 32" QHD 모니터 1:1 실물 크기 (가로 75mm x 세로 29mm) -->
+  <!-- ======================================================== -->
+  <g transform="translate(80, 160)">
+    <rect x="0" y="0" width="820" height="580" rx="12" fill="#0E121A" stroke="#222A3B" stroke-width="2"/>
+    
+    <text x="35" y="45" fill="#00FF88" font-size="22" font-weight="800">1. [1:1 실물 크기 체감 뷰] 32인치 QHD 모니터 실측 뷰</text>
+    <text x="35" y="75" fill="#7E8FA6" font-size="15">지금 모니터 화면에 자를 대어보세요. 정확히 가로 74.8mm(약 7.5cm) × 세로 29.2mm입니다.</text>
+
+    <!-- REAL SCALE BOX (271px x 106px) -->
+    <g transform="translate(45, 120)">
+      <rect x="-8" y="-8" width="287" height="122" rx="8" fill="#05070A" stroke="#00E5FF" stroke-width="2.5" stroke-dasharray="6 4"/>
+      
+      <!-- Scaled 4:3:3 Gauge (0.3305) -->
+      <g transform="scale(0.3305)">
+        <rect x="0" y="0" width="820" height="320" rx="8" fill="#0C0E13" stroke="#1E2533" stroke-width="2"/>
+        
+        <!-- Left 40% (0~328px) -->
+        <rect x="8" y="12" width="314" height="296" rx="6" fill="#10131A" stroke="#1C2330"/>
+        <text x="22" y="32" fill="#5A677B" font-size="10" font-weight="800">ENGINE REAL-TIME</text>
+        <!-- Water -->
+        <text x="22" y="60" fill="#A0AAB8" font-size="13" font-weight="800">WATER</text>
+        <text x="290" y="61" fill="#FFF" font-size="20" font-weight="900" text-anchor="end">92 ℃</text>
+        <rect x="22" y="68" width="286" height="16" fill="#161B24"/>
+        <rect x="23" y="69" width="186" height="14" fill="url(#qhd-blue)"/>
+        <!-- Oil Temp -->
+        <text x="22" y="148" fill="#A0AAB8" font-size="13" font-weight="800">OIL TEMP</text>
+        <text x="290" y="149" fill="#FFF" font-size="20" font-weight="900" text-anchor="end">105 ℃</text>
+        <rect x="22" y="156" width="286" height="16" fill="#161B24"/>
+        <rect x="23" y="157" width="157" height="14" fill="url(#qhd-red)"/>
+        <!-- Oil Press -->
+        <text x="22" y="236" fill="#A0AAB8" font-size="13" font-weight="800">OIL PRESS</text>
+        <text x="290" y="237" fill="#FFF" font-size="20" font-weight="900" text-anchor="end">5.20 bar</text>
+        <rect x="22" y="244" width="286" height="16" fill="#161B24"/>
+        <rect x="23" y="245" width="149" height="14" fill="url(#qhd-blue)"/>
+
+        <!-- Center 30% (328~574px): EMPTY RESERVED -->
+        <rect x="330" y="12" width="236" height="296" rx="6" fill="#0D1016" stroke="#1D2432" stroke-dasharray="4 3"/>
+        <circle cx="448" cy="160" r="40" fill="none" stroke="#18202D"/>
+        <text x="448" y="165" fill="#4C5A6F" font-size="14" font-weight="700" text-anchor="middle">[RESERVED]</text>
+
+        <!-- Right 30% (574~820px): TRIP -->
+        <rect x="574" y="12" width="238" height="296" rx="6" fill="#10131A" stroke="#1D2330"/>
+        <rect x="588" y="26" width="65" height="18" rx="3" fill="#FF3B00"/>
+        <text x="620" y="39" fill="#FFF" font-size="10" font-weight="800" text-anchor="middle">TRIP A</text>
+        <text x="588" y="74" fill="#758296" font-size="10">DIST</text>
+        <text x="798" y="74" fill="#FFF" font-size="18" font-weight="900" text-anchor="end">142.8 km</text>
+        <text x="588" y="118" fill="#758296" font-size="10">AVG</text>
+        <text x="798" y="118" fill="#00FF88" font-size="18" font-weight="900" text-anchor="end">11.4 km/L</text>
+        <text x="588" y="172" fill="#758296" font-size="10">INST</text>
+        <text x="798" y="172" fill="#FFF" font-size="18" font-weight="900" text-anchor="end">13.8 km/L</text>
+        <text x="588" y="228" fill="#758296" font-size="10">FUEL</text>
+        <text x="798" y="228" fill="#FFF" font-size="18" font-weight="900" text-anchor="end">74 %</text>
+        <text x="588" y="278" fill="#758296" font-size="10">VOLT</text>
+        <text x="798" y="278" fill="#00E5FF" font-size="20" font-weight="900" text-anchor="end">14.2 V</text>
+      </g>
+    </g>
+
+    <!-- Physical Ruler Markers -->
+    <g transform="translate(45, 270)">
+      <line x1="0" y1="0" x2="271" y2="0" stroke="#FFCC00" stroke-width="2.5"/>
+      <line x1="0" y1="-8" x2="0" y2="8" stroke="#FFCC00" stroke-width="2.5"/>
+      <line x1="271" y1="-8" x2="271" y2="8" stroke="#FFCC00" stroke-width="2.5"/>
+      <text x="135" y="28" fill="#FFCC00" font-size="16" font-weight="800" text-anchor="middle">가로 실측: 74.8 mm (약 7.5cm)</text>
+
+      <line x1="305" y1="-140" x2="305" y2="-34" stroke="#FFCC00" stroke-width="2.5"/>
+      <line x1="297" y1="-140" x2="313" y2="-140" stroke="#FFCC00" stroke-width="2.5"/>
+      <line x1="297" y1="-34" x2="313" y2="-34" stroke="#FFCC00" stroke-width="2.5"/>
+      <text x="325" y="-80" fill="#FFCC00" font-size="16" font-weight="800">세로 29.2 mm</text>
+    </g>
+
+    <!-- Analysis Box -->
+    <g transform="translate(40, 335)">
+      <rect x="0" y="0" width="740" height="215" rx="8" fill="#131822" stroke="#252F42"/>
+      <text x="25" y="36" fill="#FFFFFF" font-size="18" font-weight="800">💡 4:3:3 분할 구조의 장점 및 시인성 검토:</text>
+      <text x="25" y="75" fill="#00FF88" font-size="15" font-weight="700">✔ 좌측 40% (폭 328px):</text>
+      <text x="45" y="100" fill="#A8B6C8" font-size="14">수온/유온/유압 바가 압축되면서 밀도가 높아져 계기판이 훨씬 단단하고 스포티해 보입니다.</text>
+      
+      <text x="25" y="135" fill="#00E5FF" font-size="15" font-weight="700">✔ 중앙 30% (빈칸):</text>
+      <text x="45" y="160" fill="#A8B6C8" font-size="14">원형 타이어 트랙션 서클(G-Force)이나 변속 인디케이터(RPM Shift Lamp)를 넣기에 가장 이상적인 정비율 공간입니다.</text>
+      
+      <text x="25" y="195" fill="#FFCC00" font-size="14" font-weight="700">✔ 우측 30% (폭 246px): 기존의 트립/연비/전압 정보가 우측에 안정적으로 고정됩니다.</text>
+    </g>
+  </g>
+
+  <!-- ======================================================== -->
+  <!-- 3. SECTION B: 820 x 320 LCD 패널 픽셀 1:1 매칭 뷰          -->
+  <!-- ======================================================== -->
+  <g transform="translate(930, 160)">
+    <rect x="0" y="0" width="1550" height="580" rx="12" fill="#0E121A" stroke="#222A3B" stroke-width="2"/>
+    <text x="35" y="45" fill="#00E5FF" font-size="22" font-weight="800">2. [LCD 픽셀 1:1 원본 뷰] 4 : 3 : 3 분할 (820 × 320 px)</text>
+    <text x="35" y="75" fill="#7E8FA6" font-size="15">좌측 40% (엔진 3단 바) / 중앙 30% (빈 공간) / 우측 30% (트립 컴퓨터) 배치입니다.</text>
+
+    <!-- Centered Gauge at 820x320 -->
+    <g transform="translate(365, 140)">
+      <rect x="0" y="0" width="820" height="320" rx="8" fill="#0C0E13" stroke="#1E2533" stroke-width="2"/>
+      
+      <!-- LEFT 40% -->
+      <rect x="8" y="12" width="314" height="296" rx="6" fill="#10131A" stroke="#1C2330" stroke-width="1"/>
+      <text x="22" y="32" fill="#5A677B" font-size="10" font-weight="800" letter-spacing="1">ENGINE REAL-TIME</text>
+      <circle cx="295" cy="28" r="3" fill="#00FF66"/>
+
+      <!-- Water -->
+      <g transform="translate(22, 44)">
+        <text x="0" y="16" fill="#A0AAB8" font-size="13" font-weight="800">WATER</text>
+        <text x="250" y="17" fill="#FFFFFF" font-size="22" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">92</text>
+        <text x="286" y="16" fill="#00E5FF" font-size="12" font-weight="700" text-anchor="end">℃</text>
+        <rect x="0" y="24" width="286" height="16" rx="2" fill="#161B24" stroke="#252D3D" stroke-width="1"/>
+        <rect x="1" y="25" width="186" height="14" rx="2" fill="url(#qhd-blue)"/>
+        <line x1="200" y1="20" x2="200" y2="43" stroke="#FF0044" stroke-width="2"/>
+        <text x="206" y="20" fill="#FF0044" font-size="8" font-weight="700">PK 96</text>
+        <text x="2" y="49" fill="#4B5565" font-size="9" font-weight="600">40</text>
+        <text x="95" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">60</text>
+        <text x="190" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">100</text>
+        <text x="284" y="49" fill="#FF4444" font-size="9" font-weight="600" text-anchor="end">120</text>
+      </g>
+      <line x1="22" y1="124" x2="308" y2="124" stroke="#18202C" stroke-width="1" stroke-dasharray="3 2"/>
+
+      <!-- Oil Temp -->
+      <g transform="translate(22, 132)">
+        <text x="0" y="16" fill="#A0AAB8" font-size="13" font-weight="800">OIL TEMP</text>
+        <text x="250" y="17" fill="#FFFFFF" font-size="22" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">105</text>
+        <text x="286" y="16" fill="#FF8800" font-size="12" font-weight="700" text-anchor="end">℃</text>
+        <rect x="0" y="24" width="286" height="16" rx="2" fill="#161B24" stroke="#252D3D" stroke-width="1"/>
+        <rect x="1" y="25" width="157" height="14" rx="2" fill="url(#qhd-red)"/>
+        <line x1="194" y1="20" x2="194" y2="43" stroke="#FF0044" stroke-width="2"/>
+        <text x="200" y="20" fill="#FF0044" font-size="8" font-weight="700">PK 118</text>
+        <text x="2" y="49" fill="#4B5565" font-size="9" font-weight="600">50</text>
+        <text x="95" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">75</text>
+        <text x="190" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">125</text>
+        <text x="284" y="49" fill="#FF4444" font-size="9" font-weight="600" text-anchor="end">150</text>
+      </g>
+      <line x1="22" y1="212" x2="308" y2="212" stroke="#18202C" stroke-width="1" stroke-dasharray="3 2"/>
+
+      <!-- Oil Press -->
+      <g transform="translate(22, 220)">
+        <text x="0" y="16" fill="#A0AAB8" font-size="13" font-weight="800">OIL PRESS</text>
+        <text x="250" y="17" fill="#FFFFFF" font-size="22" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">5.20</text>
+        <text x="286" y="16" fill="#00E5FF" font-size="12" font-weight="700" text-anchor="end">bar</text>
+        <rect x="0" y="24" width="286" height="16" rx="2" fill="#161B24" stroke="#252D3D" stroke-width="1"/>
+        <rect x="1" y="25" width="149" height="14" rx="2" fill="url(#qhd-blue)"/>
+        <line x1="51" y1="20" x2="51" y2="43" stroke="#FFCC00" stroke-width="2"/>
+        <text x="56" y="20" fill="#FFCC00" font-size="8" font-weight="700">MIN 1.8</text>
+        <text x="2" y="49" fill="#4B5565" font-size="9" font-weight="600">0.0</text>
+        <text x="71" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">2.5</text>
+        <text x="143" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">5.0</text>
+        <text x="214" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">7.5</text>
+        <text x="284" y="49" fill="#00E5FF" font-size="9" font-weight="600" text-anchor="end">10.0</text>
+      </g>
+
+      <!-- CENTER 30% (EMPTY RESERVED) -->
+      <g transform="translate(330, 12)">
+        <rect x="0" y="0" width="236" height="296" rx="6" fill="#0D1016" stroke="#1D2432" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <circle cx="118" cy="148" r="45" fill="none" stroke="#161D29" stroke-width="1.5"/>
+        <circle cx="118" cy="148" r="80" fill="none" stroke="#131924" stroke-width="1"/>
+        <line x1="118" y1="40" x2="118" y2="256" stroke="#161D29" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="20" y1="148" x2="216" y2="148" stroke="#161D29" stroke-width="1" stroke-dasharray="3 3"/>
+        
+        <rect x="58" y="136" width="120" height="24" rx="4" fill="#141A24" stroke="#222C3D" stroke-width="1"/>
+        <text x="118" y="152" fill="#58677D" font-size="11" font-weight="700" text-anchor="middle" letter-spacing="1.5">[ RESERVED ]</text>
+        <text x="118" y="180" fill="#3B4657" font-size="10" font-weight="600" text-anchor="middle">CENTER SLOT (30%)</text>
+      </g>
+
+      <!-- RIGHT 30% -->
+      <g transform="translate(574, 12)">
+        <rect x="0" y="0" width="238" height="296" rx="6" fill="#10131A" stroke="#1D2330" stroke-width="1"/>
+        
+        <!-- Tabs -->
+        <g transform="translate(14, 14)">
+          <rect x="0" y="0" width="65" height="18" rx="3" fill="#FF3B00"/>
+          <text x="32" y="13" fill="#FFFFFF" font-size="10" font-weight="800" text-anchor="middle">TRIP A</text>
+          <rect x="70" y="0" width="65" height="18" rx="3" fill="#171C26" stroke="#252F3F" stroke-width="1"/>
+          <text x="102" y="13" fill="#66758C" font-size="10" font-weight="700" text-anchor="middle">TRIP B</text>
+          <text x="210" y="13" fill="#4B5666" font-size="9" font-weight="600" text-anchor="end">[RST]</text>
+        </g>
+        <!-- Dist -->
+        <g transform="translate(14, 48)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">TRIP DIST</text>
+          <text x="210" y="14" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">142.8 <tspan font-size="11" fill="#758296">km</tspan></text>
+        </g>
+        <!-- Avg -->
+        <g transform="translate(14, 78)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">AVG FUEL</text>
+          <text x="210" y="14" fill="#00FF88" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">11.4 <tspan font-size="11" fill="#758296">km/L</tspan></text>
+          <rect x="0" y="20" width="210" height="6" rx="2" fill="#18202A"/>
+          <rect x="0" y="20" width="120" height="6" rx="2" fill="url(#qhd-green)"/>
+        </g>
+        <line x1="14" y1="120" x2="224" y2="120" stroke="#1D2432" stroke-width="1"/>
+        <!-- Inst -->
+        <g transform="translate(14, 130)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">INST FUEL</text>
+          <text x="210" y="14" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">13.8 <tspan font-size="11" fill="#758296">km/L</tspan></text>
+          <rect x="0" y="20" width="210" height="7" rx="2" fill="#18202A"/>
+          <rect x="0" y="20" width="145" height="7" rx="2" fill="url(#qhd-green)"/>
+        </g>
+        <line x1="14" y1="178" x2="224" y2="178" stroke="#1D2432" stroke-width="1"/>
+        <!-- Fuel -->
+        <g transform="translate(14, 190)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">FUEL LEVEL</text>
+          <text x="210" y="14" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">74 <tspan font-size="11" fill="#758296">%</tspan></text>
+          <rect x="0" y="20" width="210" height="7" rx="2" fill="#18202A"/>
+          <rect x="0" y="20" width="155" height="7" rx="2" fill="#00C8FF"/>
+        </g>
+        <!-- Volt -->
+        <g transform="translate(14, 238)">
+          <text x="0" y="14" fill="#758296" font-size="10" font-weight="700">SYS VOLT</text>
+          <text x="210" y="16" fill="#00E5FF" font-size="20" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">14.2 <tspan font-size="12" fill="#758296">V</tspan></text>
+          <rect x="0" y="24" width="210" height="6" rx="2" fill="#18202A"/>
+          <rect x="0" y="24" width="147" height="6" rx="2" fill="#00C8FF"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- ======================================================== -->
+  <!-- 4. SECTION C: 1.6X 고배율 확대 디테일 뷰                  -->
+  <!-- ======================================================== -->
+  <g transform="translate(80, 770)">
+    <rect x="0" y="0" width="2400" height="620" rx="12" fill="#0E121A" stroke="#222A3B" stroke-width="2"/>
+    <text x="35" y="45" fill="#00E5FF" font-size="22" font-weight="800">3. [디테일 1.6X 확대 뷰] 4 : 3 : 3 구조 디테일 검토</text>
+    <text x="35" y="75" fill="#7E8FA6" font-size="15">중앙 빈칸 공간(약 236px)은 추후 원형 타이어 서클(G-Force)이나 시프트 인디케이터가 들어갈 수 있는 완벽한 비율입니다.</text>
+
+    <!-- Scaled 1.6x -->
+    <g transform="translate(540, 100) scale(1.6)">
+      <rect x="0" y="0" width="820" height="320" rx="8" fill="#0C0E13" stroke="#1E2533" stroke-width="2"/>
+      
+      <!-- Left 40% -->
+      <rect x="8" y="12" width="314" height="296" rx="6" fill="#10131A" stroke="#1C2330" stroke-width="1"/>
+      <text x="22" y="32" fill="#5A677B" font-size="10" font-weight="800" letter-spacing="1">ENGINE REAL-TIME</text>
+      <circle cx="295" cy="28" r="3" fill="#00FF66"/>
+
+      <!-- Water -->
+      <g transform="translate(22, 44)">
+        <text x="0" y="16" fill="#A0AAB8" font-size="13" font-weight="800">WATER</text>
+        <text x="250" y="17" fill="#FFFFFF" font-size="22" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">92</text>
+        <text x="286" y="16" fill="#00E5FF" font-size="12" font-weight="700" text-anchor="end">℃</text>
+        <rect x="0" y="24" width="286" height="16" rx="2" fill="#161B24" stroke="#252D3D" stroke-width="1"/>
+        <rect x="1" y="25" width="186" height="14" rx="2" fill="url(#qhd-blue)"/>
+        <line x1="200" y1="20" x2="200" y2="43" stroke="#FF0044" stroke-width="2"/>
+        <text x="206" y="20" fill="#FF0044" font-size="8" font-weight="700">PK 96</text>
+        <text x="2" y="49" fill="#4B5565" font-size="9" font-weight="600">40</text>
+        <text x="95" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">60</text>
+        <text x="190" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">100</text>
+        <text x="284" y="49" fill="#FF4444" font-size="9" font-weight="600" text-anchor="end">120</text>
+      </g>
+      <line x1="22" y1="124" x2="308" y2="124" stroke="#18202C" stroke-width="1" stroke-dasharray="3 2"/>
+
+      <!-- Oil Temp -->
+      <g transform="translate(22, 132)">
+        <text x="0" y="16" fill="#A0AAB8" font-size="13" font-weight="800">OIL TEMP</text>
+        <text x="250" y="17" fill="#FFFFFF" font-size="22" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">105</text>
+        <text x="286" y="16" fill="#FF8800" font-size="12" font-weight="700" text-anchor="end">℃</text>
+        <rect x="0" y="24" width="286" height="16" rx="2" fill="#161B24" stroke="#252D3D" stroke-width="1"/>
+        <rect x="1" y="25" width="157" height="14" rx="2" fill="url(#qhd-red)"/>
+        <line x1="194" y1="20" x2="194" y2="43" stroke="#FF0044" stroke-width="2"/>
+        <text x="200" y="20" fill="#FF0044" font-size="8" font-weight="700">PK 118</text>
+        <text x="2" y="49" fill="#4B5565" font-size="9" font-weight="600">50</text>
+        <text x="95" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">75</text>
+        <text x="190" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">125</text>
+        <text x="284" y="49" fill="#FF4444" font-size="9" font-weight="600" text-anchor="end">150</text>
+      </g>
+      <line x1="22" y1="212" x2="308" y2="212" stroke="#18202C" stroke-width="1" stroke-dasharray="3 2"/>
+
+      <!-- Oil Press -->
+      <g transform="translate(22, 220)">
+        <text x="0" y="16" fill="#A0AAB8" font-size="13" font-weight="800">OIL PRESS</text>
+        <text x="250" y="17" fill="#FFFFFF" font-size="22" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">5.20</text>
+        <text x="286" y="16" fill="#00E5FF" font-size="12" font-weight="700" text-anchor="end">bar</text>
+        <rect x="0" y="24" width="286" height="16" rx="2" fill="#161B24" stroke="#252D3D" stroke-width="1"/>
+        <rect x="1" y="25" width="149" height="14" rx="2" fill="url(#qhd-blue)"/>
+        <line x1="51" y1="20" x2="51" y2="43" stroke="#FFCC00" stroke-width="2"/>
+        <text x="56" y="20" fill="#FFCC00" font-size="8" font-weight="700">MIN 1.8</text>
+        <text x="2" y="49" fill="#4B5565" font-size="9" font-weight="600">0.0</text>
+        <text x="71" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">2.5</text>
+        <text x="143" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">5.0</text>
+        <text x="214" y="49" fill="#4B5565" font-size="9" font-weight="600" text-anchor="middle">7.5</text>
+        <text x="284" y="49" fill="#00E5FF" font-size="9" font-weight="600" text-anchor="end">10.0</text>
+      </g>
+
+      <!-- Center 30% Reserved -->
+      <g transform="translate(330, 12)">
+        <rect x="0" y="0" width="236" height="296" rx="6" fill="#0D1016" stroke="#1D2432" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <circle cx="118" cy="148" r="45" fill="none" stroke="#161D29" stroke-width="1.5"/>
+        <circle cx="118" cy="148" r="80" fill="none" stroke="#131924" stroke-width="1"/>
+        <line x1="118" y1="40" x2="118" y2="256" stroke="#161D29" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="20" y1="148" x2="216" y2="148" stroke="#161D29" stroke-width="1" stroke-dasharray="3 3"/>
+        <rect x="58" y="136" width="120" height="24" rx="4" fill="#141A24" stroke="#222C3D" stroke-width="1"/>
+        <text x="118" y="152" fill="#58677D" font-size="11" font-weight="700" text-anchor="middle" letter-spacing="1.5">[ RESERVED ]</text>
+        <text x="118" y="180" fill="#3B4657" font-size="10" font-weight="600" text-anchor="middle">CENTER SLOT (30%)</text>
+      </g>
+
+      <!-- Right 30% -->
+      <g transform="translate(574, 12)">
+        <rect x="0" y="0" width="238" height="296" rx="6" fill="#10131A" stroke="#1D2330" stroke-width="1"/>
+        <g transform="translate(14, 14)">
+          <rect x="0" y="0" width="65" height="18" rx="3" fill="#FF3B00"/>
+          <text x="32" y="13" fill="#FFFFFF" font-size="10" font-weight="800" text-anchor="middle">TRIP A</text>
+          <rect x="70" y="0" width="65" height="18" rx="3" fill="#171C26" stroke="#252F3F" stroke-width="1"/>
+          <text x="102" y="13" fill="#66758C" font-size="10" font-weight="700" text-anchor="middle">TRIP B</text>
+          <text x="210" y="13" fill="#4B5666" font-size="9" font-weight="600" text-anchor="end">[RST]</text>
+        </g>
+        <g transform="translate(14, 48)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">TRIP DIST</text>
+          <text x="210" y="14" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">142.8 <tspan font-size="11" fill="#758296">km</tspan></text>
+        </g>
+        <g transform="translate(14, 78)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">AVG FUEL</text>
+          <text x="210" y="14" fill="#00FF88" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">11.4 <tspan font-size="11" fill="#758296">km/L</tspan></text>
+          <rect x="0" y="20" width="210" height="6" rx="2" fill="#18202A"/>
+          <rect x="0" y="20" width="120" height="6" rx="2" fill="url(#qhd-green)"/>
+        </g>
+        <line x1="14" y1="120" x2="224" y2="120" stroke="#1D2432" stroke-width="1"/>
+        <g transform="translate(14, 130)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">INST FUEL</text>
+          <text x="210" y="14" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">13.8 <tspan font-size="11" fill="#758296">km/L</tspan></text>
+          <rect x="0" y="20" width="210" height="7" rx="2" fill="#18202A"/>
+          <rect x="0" y="20" width="145" height="7" rx="2" fill="url(#qhd-green)"/>
+        </g>
+        <line x1="14" y1="178" x2="224" y2="178" stroke="#1D2432" stroke-width="1"/>
+        <g transform="translate(14, 190)">
+          <text x="0" y="12" fill="#758296" font-size="10" font-weight="700">FUEL LEVEL</text>
+          <text x="210" y="14" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">74 <tspan font-size="11" fill="#758296">%</tspan></text>
+          <rect x="0" y="20" width="210" height="7" rx="2" fill="#18202A"/>
+          <rect x="0" y="20" width="155" height="7" rx="2" fill="#00C8FF"/>
+        </g>
+        <g transform="translate(14, 238)">
+          <text x="0" y="14" fill="#758296" font-size="10" font-weight="700">SYS VOLT</text>
+          <text x="210" y="16" fill="#00E5FF" font-size="20" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">14.2 <tspan font-size="12" fill="#758296">V</tspan></text>
+          <rect x="0" y="24" width="210" height="6" rx="2" fill="#18202A"/>
+          <rect x="0" y="24" width="147" height="6" rx="2" fill="#00C8FF"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+</svg>

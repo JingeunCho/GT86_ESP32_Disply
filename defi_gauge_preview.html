@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
+  <title>TOYOTA 86 - 32" QHD 1:1 실물 크기 뷰어 &amp; ESP32-S3 시뮬레이터</title>
+  <style>
+    :root {
+      --bg: #050608;
+      --card: #0C0F16;
+      --border: #1E2636;
+      --cyan: #00E5FF;
+      --green: #00FF88;
+      --orange: #FF8800;
+      --yellow: #FFB800;
+      --red: #FF2244;
+      /* 32" QHD 실측 1:1 보정 (104% 실물 10cm 자 보정 반영: 3.7582 px/mm) */
+      --px-per-mm: 3.7582px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg);
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    header {
+      width: 100%;
+      max-width: 1200px;
+      background: linear-gradient(135deg, #0E131D 0%, #141C2B 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    }
+
+    header h1 {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      color: #FFFFFF;
+      margin-bottom: 6px;
+    }
+
+    header p {
+      font-size: 13px;
+      color: #8E9BAE;
+    }
+
+    .view-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      width: 100%;
+      max-width: 960px;
+      margin: 12px auto 0;
+      justify-content: center;
+    }
+
+    .tab-btn {
+      flex: 1;
+      min-width: 160px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #2A3548;
+      background: #111621;
+      color: #A0B0C5;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+
+    .tab-btn.active {
+      background: #00E5FF;
+      color: #000000;
+      border-color: #00E5FF;
+      box-shadow: 0 0 15px rgba(0, 229, 255, 0.4);
+    }
+
+    .cal-bar {
+      width: 100%;
+      max-width: 1200px;
+      background: #0D131D;
+      border: 1px solid #243044;
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .cal-top {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: #A8B8CC;
+    }
+
+    .ruler-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding-top: 4px;
+    }
+
+    /* 100mm (10cm) Physical Ruler */
+    .ruler-10cm {
+      width: calc(100 * var(--px-per-mm));
+      height: 28px;
+      background: #141C2B;
+      border: 1.5px solid var(--cyan);
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 0 4px 2px;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--cyan);
+    }
+
+    /* ISO Standard Credit Card: 85.60mm x 53.98mm */
+    .credit-card-ref {
+      width: calc(85.60 * var(--px-per-mm));
+      height: calc(53.98 * var(--px-per-mm));
+      border: 1.5px dashed #FFB800;
+      border-radius: calc(3.18 * var(--px-per-mm));
+      background: rgba(255, 184, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #FFB800;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    /* Side-by-Side 1:1 Physical Comparison Deck */
+    .qhd-compare-deck {
+      width: 100%;
+      max-width: 1200px;
+      background: #090C12;
+      border: 1.5px solid #1E293B;
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .qhd-deck-grid {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+      justify-content: center;
+      align-items: center;
+      padding: 10px 0;
+    }
+
+    .bezel-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .bezel-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: #CBD5E1;
+    }
+
+    /* Outer Glass/Bezel Frame (실제 모듈 외곽 베젤 포함 크기) */
+    .pcb-bezel-316 {
+      width: calc(84.0 * var(--px-per-mm));
+      height: calc(35.2 * var(--px-per-mm));
+      background: #11141A;
+      border: 1.5px solid #2D3748;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.8);
+    }
+
+    .pcb-bezel-340 {
+      width: calc(91.83 * var(--px-per-mm));
+      height: calc(27.72 * var(--px-per-mm));
+      background: #11141A;
+      border: 1.5px solid #2D3748;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.8);
+    }
+
+    .pcb-bezel-430 {
+      width: calc(105.5 * var(--px-per-mm));
+      height: calc(67.2 * var(--px-per-mm));
+      background: #11141A;
+      border: 1.5px solid #2D3748;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.8);
+    }
+
+    /* Active Area (실제 빛이 나오는 액정 표시 영역 1:1 크기) */
+    /* 1. 3.16" (820x320): 74.77mm x 29.18mm */
+    .box-316 {
+      width: calc(74.77 * var(--px-per-mm));
+      height: calc(29.18 * var(--px-per-mm));
+      border: 1.5px solid var(--cyan);
+      box-shadow: 0 0 16px rgba(0,229,255,0.25);
+      overflow: hidden;
+      background: #000;
+    }
+
+    /* 2. 3.4" Bar (640x180): 82.56mm x 23.22mm */
+    .box-340 {
+      width: calc(82.56 * var(--px-per-mm));
+      height: calc(23.22 * var(--px-per-mm));
+      border: 1.5px solid #00E5FF;
+      box-shadow: 0 0 16px rgba(0,229,255,0.25);
+      overflow: hidden;
+      background: #000;
+    }
+
+    /* 3. 4.3" High-Res IPS (800x480): 93.65mm x 56.19mm (5:3 Active) */
+    .box-430hd {
+      width: calc(93.65 * var(--px-per-mm));
+      height: calc(56.19 * var(--px-per-mm));
+      border: 1.5px solid var(--green);
+      box-shadow: 0 0 18px rgba(0,255,136,0.25);
+      overflow: hidden;
+      background: #000;
+    }
+
+    /* 4. 4.3" Standard (480x272): 95.04mm x 53.86mm (16:9 Active) */
+    .box-430 {
+      width: calc(95.04 * var(--px-per-mm));
+      height: calc(53.86 * var(--px-per-mm));
+      border: 1.5px solid var(--orange);
+      box-shadow: 0 0 18px rgba(255,136,0,0.25);
+      overflow: hidden;
+      background: #000;
+    }
+
+    /* FULL WIDTH MODE OVERRIDES (디테일 확대 모드) */
+    body.mode-full .box-316 { width: 100%; max-width: 820px; height: auto; aspect-ratio: 820 / 320; }
+    body.mode-full .box-340 { width: 100%; max-width: 640px; height: auto; aspect-ratio: 640 / 180; }
+    body.mode-full .box-430hd { width: 100%; max-width: 800px; height: auto; aspect-ratio: 800 / 480; }
+    body.mode-full .box-430 { width: 100%; max-width: 680px; height: auto; aspect-ratio: 480 / 272; }
+    body.mode-full .pcb-bezel-316,
+    body.mode-full .pcb-bezel-340,
+    body.mode-full .pcb-bezel-430 {
+      width: 100%;
+      height: auto;
+      padding: 10px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
+
+    .content-area {
+      width: 100%;
+      max-width: 1200px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      align-items: center;
+    }
+
+    .gauge-card {
+      width: 100%;
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+    }
+
+    .card-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #1C2331;
+      padding-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .title-text { font-size: 16px; font-weight: 900; }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .gauge-obj {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .spec-desc {
+      font-size: 13px;
+      color: #9BAAC0;
+      width: 100%;
+      background: #080A0F;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #161C28;
+      line-height: 1.6;
+    }
+    .spec-desc strong { color: #FFFFFF; }
+
+    /* SIMULATOR PANEL STYLES */
+    .sim-panel {
+      width: 100%;
+      background: #080B11;
+      border: 1px solid #1F293D;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sim-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .preset-btn {
+      flex: 1;
+      min-width: 135px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #2A354B;
+      background: #121824;
+      color: #E2E8F0;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--cyan); }
+
+    .nav-5way {
+      display: inline-flex;
+      gap: 6px;
+      background: #111722;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid #263147;
+      align-items: center;
+    }
+
+    .nav-btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid #33415C;
+      background: #1A2232;
+      color: #FFF;
+      font-weight: 900;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .nav-btn:active { background: var(--cyan); color: #000; }
+
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+
+    .sim-ctrl {
+      background: #0D121B;
+      border: 1px solid #1A2232;
+      padding: 8px 12px;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+    }
+
+    .sim-ctrl-top {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 800;
+    }
+
+    .can-log-box {
+      font-family: 'Courier New', monospace;
+      font-size: 11.5px;
+      background: #040609;
+      border: 1px solid #192231;
+      border-radius: 8px;
+      padding: 10px;
+      color: #00FF88;
+      line-height: 1.5;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body class="mode-32qhd">
+
+  <header>
+    <h1>TOYOTA 86 - 32인치 QHD (2560×1440) 1:1 실물 크기 &amp; ESP32-S3 시뮬레이터</h1>
+    <p>윈도우 배율(100%/125%/150%)을 자동 감지·보정하여 32인치 QHD 모니터에서 1mm 오차 없는 실제 물리 크기로 그립니다.</p>
+
+    <div class="view-tabs">
+      <button id="btnQhd" class="tab-btn active" onclick="setMode('mode-32qhd')">🖥️ 32인치 QHD 1:1 실물 크기 (91.8 DPI 자동보정)</button>
+      <button id="btnReal" class="tab-btn" onclick="setMode('mode-ip-real')">📏 아이폰 15 Pro Max 1:1 실물 크기</button>
+      <button id="btnFull" class="tab-btn" onclick="setMode('mode-full')">🔍 화면 꽉 찬 확대 뷰 (디테일 확인용)</button>
+    </div>
+  </header>
+
+  <!-- 1:1 PHYSICAL RULER & CREDIT CARD CALIBRATION BAR -->
+  <div class="cal-bar" id="calBar">
+    <div class="cal-top">
+      <span id="dprInfo">🖥️ <strong>32" QHD 1:1 칼리브레이션 활성 (104% 실측 보정):</strong> 1mm = 3.758 물리 픽셀 (실물 10cm 자 100% 일치)</span>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span>미세 배율 보정:</span>
+        <input type="range" id="zoomSlider" min="50" max="200" value="100" oninput="onZoomChange(this.value)" style="width:130px; accent-color:var(--cyan);">
+        <span id="zoomVal" style="color:var(--cyan); font-weight:900; width:42px;">100%</span>
+        <button class="nav-btn" onclick="onZoomChange(100); document.getElementById('zoomSlider').value=100;">1:1 초기화</button>
+      </div>
+    </div>
+
+    <div class="ruler-row">
+      <!-- 10cm (100mm) Ruler -->
+      <div class="ruler-10cm">
+        <span>0cm</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5cm</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10cm (100mm)</span>
+      </div>
+
+      <!-- Standard Credit Card (85.60mm x 53.98mm) -->
+      <div class="credit-card-ref">
+        <span>💳 실물 신용카드 / 체크카드 대조 영역</span>
+        <span style="font-size:10px; opacity:0.85;">가로 85.6mm × 세로 54.0mm (모니터에 카드를 대어보세요!)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="content-area">
+
+    <!-- ================================================================== -->
+    <!-- 1. 3종 디스플레이 1:1 실물 크기 한눈에 나란히 비교 + 실시간 시뮬레이터 -->
+    <!-- ================================================================== -->
+    <div class="qhd-compare-deck" style="border-color:var(--cyan);">
+      <div class="card-header">
+        <span class="title-text" style="color:var(--cyan);">📏 실물 크기 1:1 대조 (외곽 베젤 테두리 + 실제 액정 표시 영역)</span>
+        <div class="nav-5way">
+          <span style="font-size:11px; color:#8FA0B5; margin-right:4px;">5-Way 스위치:</span>
+          <button class="nav-btn" onclick="switchPage(1)">◀ PAGE 1 (엔진/연비)</button>
+          <button class="nav-btn" onclick="switchPage(2)">PAGE 2 (트립/TRC/휠) ▶</button>
+          <button class="nav-btn" onclick="resetTrip()" style="border-color:#FF8800; color:#FF8800;">● TRIP RST</button>
+        </div>
+      </div>
+
+      <div class="qhd-deck-grid">
+        <!-- 1. 3.16 INCH (74.8mm x 29.2mm Active / 84.0mm x 35.2mm Bezel) -->
+        <div class="bezel-wrap">
+          <span class="bezel-label" style="color:var(--cyan);">① 3.16인치 (820×320) — 액정 74.8 × 29.2mm (278 PPI)</span>
+          <div class="pcb-bezel-316">
+            <div class="box-316">
+              <svg id="simSvg316" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 320" width="100%" height="100%" style="background:#000000; font-family:'Eurostile', 'Orbitron', 'Rajdhani', 'Segoe UI', -apple-system, sans-serif;">
+                <defs>
+                  <!-- Water Temp Gradient (y1=145, y2=8, Danger >= 105C at y=45) -->
+                  <linearGradient id="gradWater316" x1="0" y1="145" x2="0" y2="8" gradientUnits="userSpaceOnUse">
+                    <stop id="stopWater1_316" offset="0%" stop-color="#FFFFFF"/>
+                    <stop id="stopWater2_316" offset="73%" stop-color="#FFFFFF"/>
+                    <stop id="stopWater3_316" offset="73%" stop-color="#FF2244"/>
+                    <stop id="stopWater4_316" offset="100%" stop-color="#FF2244"/>
+                  </linearGradient>
+
+                  <!-- Oil Temp Gradient (y1=145, y2=8, Danger >= 120C at y=38) -->
+                  <linearGradient id="gradOilT316" x1="0" y1="145" x2="0" y2="8" gradientUnits="userSpaceOnUse">
+                    <stop id="stopOilT1_316" offset="0%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilT2_316" offset="78%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilT3_316" offset="78%" stop-color="#FF2244"/>
+                    <stop id="stopOilT4_316" offset="100%" stop-color="#FF2244"/>
+                  </linearGradient>
+
+                  <!-- Oil Press Gradient (y1=145, y2=8, Low <= 1.2 bar at y=125, High >= 6.5 bar at y=34) -->
+                  <linearGradient id="gradOilP316" x1="0" y1="145" x2="0" y2="8" gradientUnits="userSpaceOnUse">
+                    <stop id="stopOilP1_316" offset="0%" stop-color="#FF2244"/>
+                    <stop id="stopOilP2_316" offset="15%" stop-color="#FF2244"/>
+                    <stop id="stopOilP3_316" offset="15%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilP4_316" offset="81%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilP5_316" offset="81%" stop-color="#FF2244"/>
+                    <stop id="stopOilP6_316" offset="100%" stop-color="#FF2244"/>
+                  </linearGradient>
+                </defs>
+                <rect width="820" height="320" fill="#000000"/>
+                <g transform="translate(335, 6)">
+                  <rect id="simBadgeBg" x="0" y="0" width="150" height="16" rx="3" fill="#141822"/>
+                  <text id="simBadgeTxt" x="75" y="12" fill="#00E5FF" font-size="10" font-weight="900" text-anchor="middle" letter-spacing="1">PAGE 1 // NORMAL</text>
+                </g>
+                <line x1="273" y1="8" x2="273" y2="312" stroke="#161A22" stroke-width="1.2"/>
+                <line x1="546" y1="8" x2="546" y2="312" stroke="#161A22" stroke-width="1.2"/>
+                <line x1="8" y1="160" x2="812" y2="160" stroke="#181F2B" stroke-width="1.2"/>
+
+                <!-- PAGE 1 -->
+                <g id="page1Group">
+                  <g transform="translate(14, 6)">
+                    <!-- 연속 바 그래프 (width=48, 연료 막대와 동일 굵기) -->
+                    <rect x="12" y="8" width="48" height="137" rx="4" fill="#10141D" stroke="#1C2331" stroke-width="1.2"/>
+                    <!-- 위험 구간 (105℃ 이상, y=8..45) -->
+                    <rect x="12" y="8" width="48" height="37" rx="4" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="12" y1="45" x2="60" y2="45" stroke="#FF2244" stroke-width="1.5" stroke-dasharray="3,2"/>
+                    <text x="16" y="41" fill="#FF2244" font-size="9" font-weight="900" opacity="0.8">105°</text>
+                    <!-- 활성 연속 게이지 바 -->
+                    <rect id="barWater316" x="12" y="68" width="48" height="77" rx="4" fill="url(#gradWater316)"/>
+
+                    <text id="lblWater" x="250" y="44" fill="#FFFFFF" font-size="30" font-weight="900" text-anchor="end" letter-spacing="1">WATER T.</text>
+                    <text id="valWater" x="250" y="126" fill="#FFFFFF" font-size="68" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">92<tspan dx="4" letter-spacing="0" font-size="25" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                  </g>
+                  <g transform="translate(287, 6)">
+                    <!-- 연속 바 그래프 (width=48) -->
+                    <rect x="12" y="8" width="48" height="137" rx="4" fill="#10141D" stroke="#1C2331" stroke-width="1.2"/>
+                    <!-- 위험 구간 (120℃ 이상, y=8..38) -->
+                    <rect x="12" y="8" width="48" height="30" rx="4" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="12" y1="38" x2="60" y2="38" stroke="#FF2244" stroke-width="1.5" stroke-dasharray="3,2"/>
+                    <text x="16" y="34" fill="#FF2244" font-size="9" font-weight="900" opacity="0.8">120°</text>
+                    <!-- 활성 연속 게이지 바 -->
+                    <rect id="barOilT316" x="12" y="61" width="48" height="84" rx="4" fill="url(#gradOilT316)"/>
+
+                    <text id="lblOilT" x="250" y="44" fill="#FFFFFF" font-size="30" font-weight="900" text-anchor="end" letter-spacing="1">OIL T.</text>
+                    <text id="valOilT" x="250" y="126" fill="#FFFFFF" font-size="68" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">105<tspan dx="4" letter-spacing="0" font-size="25" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                  </g>
+                  <g transform="translate(556, 6)">
+                    <!-- 연속 바 그래프 (width=48) -->
+                    <rect x="12" y="8" width="48" height="137" rx="4" fill="#10141D" stroke="#1C2331" stroke-width="1.2"/>
+                    <!-- 고압 위험 구간 (6.5 bar 이상, y=8..34) -->
+                    <rect x="12" y="8" width="48" height="26" rx="4" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="12" y1="34" x2="60" y2="34" stroke="#FF2244" stroke-width="1.5" stroke-dasharray="3,2"/>
+                    <text x="16" y="30" fill="#FF2244" font-size="9" font-weight="900" opacity="0.8">6.5b</text>
+                    <!-- 저압 위험 구간 (1.2 bar 이하, y=125..145) -->
+                    <rect x="12" y="125" width="48" height="20" rx="4" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="12" y1="125" x2="60" y2="125" stroke="#FF2244" stroke-width="1.5" stroke-dasharray="3,2"/>
+                    <text x="16" y="140" fill="#FF2244" font-size="9" font-weight="900" opacity="0.8">LOW</text>
+                    <!-- 활성 연속 게이지 바 -->
+                    <rect id="barOilP316" x="12" y="56" width="48" height="89" rx="4" fill="url(#gradOilP316)"/>
+
+                    <text id="lblOilP" x="252" y="44" fill="#FFFFFF" font-size="30" font-weight="900" text-anchor="end" letter-spacing="1">OIL P.</text>
+                    <text id="valOilP" x="252" y="126" fill="#FFFFFF" font-size="63" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">5.20<tspan dx="4" letter-spacing="0" font-size="23" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan></text>
+                  </g>
+                  <g transform="translate(14, 164)">
+                    <text x="248" y="44" fill="#FFFFFF" font-size="28" font-weight="900" text-anchor="end" letter-spacing="0.5">INST FUEL</text>
+                    <text id="valInstFuel" x="248" y="128" fill="#FFFFFF" font-size="63" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">13.8<tspan dx="4" letter-spacing="0" font-size="22" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km/L</tspan></text>
+                  </g>
+                  <g transform="translate(287, 164)">
+                    <text x="248" y="44" fill="#FFFFFF" font-size="28" font-weight="900" text-anchor="end" letter-spacing="0.5">AVG FUEL</text>
+                    <text id="valAvgFuel" x="248" y="128" fill="#FFFFFF" font-size="63" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">11.4<tspan dx="4" letter-spacing="0" font-size="22" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km/L</tspan></text>
+                  </g>
+                  <g transform="translate(554, 164)">
+                    <text id="lblFuel" x="254" y="44" fill="#FFFFFF" font-size="30" font-weight="900" text-anchor="end" letter-spacing="1">FUEL</text>
+
+                    <!-- 수직 100% 풀높이 2배 굵기(width=48) 10세그먼트 바 (x=12..60, y=8..145) -->
+                    <rect id="fseg10" x="12" y="8"   width="48" height="11" rx="3" fill="#141822"/>
+                    <rect id="fseg9"  x="12" y="22"  width="48" height="11" rx="3" fill="#141822"/>
+                    <rect id="fseg8"  x="12" y="36"  width="48" height="11" rx="3" fill="#FFFFFF"/>
+                    <rect id="fseg7"  x="12" y="50"  width="48" height="11" rx="3" fill="#FFFFFF"/>
+                    <rect id="fseg6"  x="12" y="64"  width="48" height="11" rx="3" fill="#FFFFFF"/>
+                    <rect id="fseg5"  x="12" y="78"  width="48" height="11" rx="3" fill="#FFFFFF"/>
+                    <rect id="fseg4"  x="12" y="92"  width="48" height="11" rx="3" fill="#FFFFFF"/>
+                    <rect id="fseg3"  x="12" y="106" width="48" height="11" rx="3" fill="#FFFFFF"/>
+                    <rect id="fseg2"  x="12" y="120" width="48" height="11" rx="3" fill="#FFFFFF"/>
+                    <rect id="fseg1"  x="12" y="134" width="48" height="11" rx="3" fill="#FF5555"/>
+
+                    <text id="valFuel" x="254" y="126" fill="#FFFFFF" font-size="63" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">74<tspan dx="4" letter-spacing="0" font-size="25" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan></text>
+                  </g>
+                </g>
+
+                <!-- PAGE 2 -->
+                <g id="page2Group" style="display:none;">
+                  <g transform="translate(14, 6)">
+                    <text x="248" y="44" fill="#FFFFFF" font-size="28" font-weight="900" text-anchor="end">TRIP A</text>
+                    <text id="valTripA" x="248" y="126" fill="#FFFFFF" font-size="63" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">142.8<tspan dx="4" letter-spacing="0" font-size="22" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km</tspan></text>
+                  </g>
+                  <g transform="translate(287, 6)">
+                    <text id="lblSlip" x="248" y="44" fill="#FFFFFF" font-size="28" font-weight="900" text-anchor="end">REAR SLIP</text>
+                    <text id="valSlip" x="248" y="126" fill="#FFFFFF" font-size="63" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">0.0<tspan dx="4" letter-spacing="0" font-size="23" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan></text>
+                  </g>
+                  <g transform="translate(556, 6)">
+                    <text id="lblTrcState" x="252" y="44" fill="#FFFFFF" font-size="28" font-weight="900" text-anchor="end">TRC / ABS</text>
+                    <text id="valTrcState" x="252" y="124" fill="#FFFFFF" font-size="50" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">NORMAL</text>
+                  </g>
+                  <g transform="translate(14, 164)">
+                    <text x="248" y="44" fill="#FFFFFF" font-size="26" font-weight="900" text-anchor="end">FRONT L/R</text>
+                    <text id="valFrontSpd" x="248" y="128" fill="#FFFFFF" font-size="48" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">100/100</text>
+                  </g>
+                  <g transform="translate(287, 164)">
+                    <text id="lblRearSpd" x="248" y="44" fill="#FFFFFF" font-size="26" font-weight="900" text-anchor="end">REAR L/R</text>
+                    <text id="valRearSpd" x="248" y="128" fill="#FFFFFF" font-size="48" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">100/100</text>
+                  </g>
+                  <g transform="translate(556, 164)">
+                    <text x="252" y="44" fill="#FFFFFF" font-size="28" font-weight="900" text-anchor="end">BATTERY</text>
+                    <text id="valVolt" x="252" y="128" fill="#FFFFFF" font-size="63" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">14.2<tspan dx="4" letter-spacing="0" font-size="23" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">V</tspan></text>
+                  </g>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <span style="font-size:11px; color:#7F8EA3;">외곽 유리 베젤: 84.0 × 35.2mm / 액정: 74.8 × 29.2mm</span>
+        </div>
+
+        <!-- 2. [NEW] 3.4 INCH BAR LCD (640x180): 82.6mm x 23.2mm Active -->
+        <div class="bezel-wrap">
+          <span class="bezel-label" style="color:#00E5FF;">② [신규] 3.4인치 울트라와이드 바 (640×180) — 액정 82.6 × 23.2mm (196 PPI)</span>
+          <div class="pcb-bezel-340">
+            <div class="box-340">
+              <svg id="simSvg340" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 180" width="100%" height="100%" style="background:#000000; font-family:'Eurostile', 'Orbitron', 'Rajdhani', 'Segoe UI', -apple-system, sans-serif;">
+                <defs>
+                  <!-- Water Temp Gradient (y1=81, y2=5, Danger >= 105C at y=25) -->
+                  <linearGradient id="gradWater34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+                    <stop id="stopWater1_34" offset="0%" stop-color="#FFFFFF"/>
+                    <stop id="stopWater2_34" offset="74%" stop-color="#FFFFFF"/>
+                    <stop id="stopWater3_34" offset="74%" stop-color="#FF2244"/>
+                    <stop id="stopWater4_34" offset="100%" stop-color="#FF2244"/>
+                  </linearGradient>
+
+                  <!-- Oil Temp Gradient (y1=81, y2=5, Danger >= 120C at y=22) -->
+                  <linearGradient id="gradOilT34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+                    <stop id="stopOilT1_34" offset="0%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilT2_34" offset="78%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilT3_34" offset="78%" stop-color="#FF2244"/>
+                    <stop id="stopOilT4_34" offset="100%" stop-color="#FF2244"/>
+                  </linearGradient>
+
+                  <!-- Oil Press Gradient (y1=81, y2=5, Low <= 1.2 bar at y=70, High >= 6.5 bar at y=19) -->
+                  <linearGradient id="gradOilP34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+                    <stop id="stopOilP1_34" offset="0%" stop-color="#FF2244"/>
+                    <stop id="stopOilP2_34" offset="15%" stop-color="#FF2244"/>
+                    <stop id="stopOilP3_34" offset="15%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilP4_34" offset="82%" stop-color="#FFFFFF"/>
+                    <stop id="stopOilP5_34" offset="82%" stop-color="#FF2244"/>
+                    <stop id="stopOilP6_34" offset="100%" stop-color="#FF2244"/>
+                  </linearGradient>
+                </defs>
+                <rect width="640" height="180" fill="#000000"/>
+                <g transform="translate(260, 4)">
+                  <rect id="simBadgeBg34" x="0" y="0" width="120" height="13" rx="2" fill="#141822"/>
+                  <text id="simBadgeTxt34" x="60" y="10" fill="#00E5FF" font-size="8.5" font-weight="900" text-anchor="middle" letter-spacing="1">PAGE 1 // NORMAL</text>
+                </g>
+                <line x1="213" y1="6" x2="213" y2="174" stroke="#161A22" stroke-width="1.2"/>
+                <line x1="426" y1="6" x2="426" y2="174" stroke="#161A22" stroke-width="1.2"/>
+                <line x1="6" y1="90" x2="634" y2="90" stroke="#181F2B" stroke-width="1.2"/>
+
+                <!-- PAGE 1 -->
+                <g id="page1Group34">
+                  <g transform="translate(8, 4)">
+                    <!-- 연속 바 그래프 (width=32, 연료 막대와 동일 굵기) -->
+                    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+                    <!-- 위험 구간 (105℃ 이상, y=5..25) -->
+                    <rect x="8" y="5" width="32" height="20" rx="3" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="8" y1="25" x2="40" y2="25" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+                    <!-- 활성 연속 게이지 바 -->
+                    <rect id="barWater34" x="8" y="38" width="32" height="43" rx="3" fill="url(#gradWater34)"/>
+
+                    <text id="lblWater34" x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">WATER T.</text>
+                    <text id="valWater34" x="198" y="72" fill="#FFFFFF" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">92<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                  </g>
+                  <g transform="translate(221, 4)">
+                    <!-- 연속 바 그래프 (width=32) -->
+                    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+                    <!-- 위험 구간 (120℃ 이상, y=5..22) -->
+                    <rect x="8" y="5" width="32" height="17" rx="3" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="8" y1="22" x2="40" y2="22" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+                    <!-- 활성 연속 게이지 바 -->
+                    <rect id="barOilT34" x="8" y="34" width="32" height="47" rx="3" fill="url(#gradOilT34)"/>
+
+                    <text id="lblOilT34" x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">OIL T.</text>
+                    <text id="valOilT34" x="198" y="72" fill="#FFFFFF" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">105<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                  </g>
+                  <g transform="translate(434, 4)">
+                    <!-- 연속 바 그래프 (width=32) -->
+                    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+                    <!-- 고압 위험 구간 (6.5 bar 이상, y=5..19) -->
+                    <rect x="8" y="5" width="32" height="14" rx="3" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="8" y1="19" x2="40" y2="19" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+                    <!-- 저압 위험 구간 (1.2 bar 이하, y=70..81) -->
+                    <rect x="8" y="70" width="32" height="11" rx="3" fill="#3D0C15" opacity="0.6"/>
+                    <line x1="8" y1="70" x2="40" y2="70" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+                    <!-- 활성 연속 게이지 바 -->
+                    <rect id="barOilP34" x="8" y="32" width="32" height="49" rx="3" fill="url(#gradOilP34)"/>
+
+                    <text id="lblOilP34" x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">OIL P.</text>
+                    <text id="valOilP34" x="198" y="72" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">5.20<tspan dx="3" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan></text>
+                  </g>
+                  <g transform="translate(8, 92)">
+                    <text x="198" y="24" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end" letter-spacing="0.5">INST FUEL</text>
+                    <text id="valInstFuel34" x="198" y="74" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">13.8<tspan dx="3" letter-spacing="0" font-size="14" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km/L</tspan></text>
+                  </g>
+                  <g transform="translate(221, 92)">
+                    <text x="198" y="24" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end" letter-spacing="0.5">AVG FUEL</text>
+                    <text id="valAvgFuel34" x="198" y="74" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">11.4<tspan dx="3" letter-spacing="0" font-size="14" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km/L</tspan></text>
+                  </g>
+                  <g transform="translate(434, 92)">
+                    <text id="lblFuel34" x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">FUEL</text>
+
+                    <!-- 수직 100% 풀높이 2배 굵기(width=32) 10세그먼트 바 (x=8..40, y=5..81) -->
+                    <rect id="fseg10_34" x="8" y="5"    width="32" height="6" rx="2" fill="#141822"/>
+                    <rect id="fseg9_34"  x="8" y="12.8" width="32" height="6" rx="2" fill="#141822"/>
+                    <rect id="fseg8_34"  x="8" y="20.6" width="32" height="6" rx="2" fill="#FFFFFF"/>
+                    <rect id="fseg7_34"  x="8" y="28.4" width="32" height="6" rx="2" fill="#FFFFFF"/>
+                    <rect id="fseg6_34"  x="8" y="36.2" width="32" height="6" rx="2" fill="#FFFFFF"/>
+                    <rect id="fseg5_34"  x="8" y="44.0" width="32" height="6" rx="2" fill="#FFFFFF"/>
+                    <rect id="fseg4_34"  x="8" y="51.8" width="32" height="6" rx="2" fill="#FFFFFF"/>
+                    <rect id="fseg3_34"  x="8" y="59.6" width="32" height="6" rx="2" fill="#FFFFFF"/>
+                    <rect id="fseg2_34"  x="8" y="67.4" width="32" height="6" rx="2" fill="#FFFFFF"/>
+                    <rect id="fseg1_34"  x="8" y="75.2" width="32" height="6" rx="2" fill="#FF5555"/>
+
+                    <text id="valFuel34" x="198" y="72" fill="#FFFFFF" font-size="40" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">74<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan></text>
+                  </g>
+                </g>
+
+                <!-- PAGE 2 -->
+                <g id="page2Group34" style="display:none;">
+                  <g transform="translate(8, 4)">
+                    <text x="196" y="24" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">TRIP A</text>
+                    <text id="valTripA34" x="196" y="72" fill="#FFFFFF" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">142.8<tspan dx="3" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km</tspan></text>
+                  </g>
+                  <g transform="translate(221, 4)">
+                    <text id="lblSlip34" x="196" y="24" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">REAR SLIP</text>
+                    <text id="valSlip34" x="196" y="72" fill="#FFFFFF" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">0.0<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan></text>
+                  </g>
+                  <g transform="translate(434, 4)">
+                    <text id="lblTrcState34" x="196" y="24" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">TRC / ABS</text>
+                    <text id="valTrcState34" x="196" y="72" fill="#FFFFFF" font-size="34" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">NORMAL</text>
+                  </g>
+                  <g transform="translate(8, 92)">
+                    <text x="196" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end">FRONT L/R</text>
+                    <text id="valFrontSpd34" x="196" y="74" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">100/100</text>
+                  </g>
+                  <g transform="translate(221, 92)">
+                    <text id="lblRearSpd34" x="196" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end">REAR L/R</text>
+                    <text id="valRearSpd34" x="196" y="74" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">100/100</text>
+                  </g>
+                  <g transform="translate(434, 92)">
+                    <text x="196" y="24" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">BATTERY</text>
+                    <text id="valVolt34" x="196" y="74" fill="#FFFFFF" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">14.2<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">V</tspan></text>
+                  </g>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <span style="font-size:11px; color:#7F8EA3;">외곽 모듈 베젤: 91.8 × 27.7mm / 액정: 82.6 × 23.2mm</span>
+        </div>
+
+        <!-- 3. 4.3 INCH HIGH-RES IPS (800x480): 93.7mm x 56.2mm Active -->
+        <div class="bezel-wrap">
+          <span class="bezel-label" style="color:var(--green);">③ 4.3인치 고해상도 IPS (800×480) — 액정 93.7 × 56.2mm (217 PPI)</span>
+          <div class="pcb-bezel-430">
+            <div class="box-430hd">
+              <svg id="simSvg800" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" width="100%" height="100%" style="background:#000000; font-family:'Segoe UI', -apple-system, sans-serif;">
+                <defs>
+                  <pattern id="dot-800-fill" width="8" height="30" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="5.5" height="30" fill="#FFFFFF" rx="1"/>
+                    <rect x="5.5" y="0" width="2.5" height="30" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-800-fill-yellow" width="8" height="30" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="5.5" height="30" fill="#FFB800" rx="1"/>
+                    <rect x="5.5" y="0" width="2.5" height="30" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-800-fill-red" width="8" height="30" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="5.5" height="30" fill="#FF2244" rx="1"/>
+                    <rect x="5.5" y="0" width="2.5" height="30" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-800-bg" width="8" height="30" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="5.5" height="30" fill="#131720" rx="1"/>
+                    <rect x="5.5" y="0" width="2.5" height="30" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-800-mini-fill" width="6" height="14" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="4" height="14" fill="#FFFFFF" rx="0.5"/>
+                    <rect x="4" y="0" width="2" height="14" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-800-mini-bg" width="6" height="14" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="4" height="14" fill="#131720" rx="0.5"/>
+                    <rect x="4" y="0" width="2" height="14" fill="#000000"/>
+                  </pattern>
+                </defs>
+                <rect x="1" y="1" width="798" height="478" rx="6" fill="#050608" stroke="#1C222E" stroke-width="2"/>
+                <rect x="4" y="4" width="470" height="472" rx="6" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+                
+                <!-- ROW 1: WATER TEMP -->
+                <g transform="translate(18, 4)">
+                  <g transform="translate(0, 26)">
+                    <text id="lblWater800" x="0" y="28" fill="#FFFFFF" font-size="36" font-weight="900" letter-spacing="1">WATER TEMP</text>
+                    <text id="valWater800" x="434" y="30" fill="#FFFFFF" font-size="52" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">92<tspan dx="4" letter-spacing="0" font-size="30" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                    <rect x="0" y="48" width="434" height="30" rx="4" fill="url(#dot-800-bg)"/>
+                    <rect id="barWater800" x="0" y="48" width="282" height="30" rx="4" fill="url(#dot-800-fill)"/>
+                    <line x1="304" y1="40" x2="304" y2="86" stroke="#FF0044" stroke-width="3.5"/>
+                    <polygon points="300,40 308,40 304,46" fill="#FF0044"/>
+                    <text x="314" y="44" fill="#FF0044" font-size="13" font-weight="900">PK 96</text>
+                  </g>
+                </g>
+                <line x1="18" y1="160" x2="456" y2="160" stroke="#151922" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+                <!-- ROW 2: OIL TEMP -->
+                <g transform="translate(18, 161)">
+                  <g transform="translate(0, 26)">
+                    <text id="lblOilT800" x="0" y="28" fill="#FFFFFF" font-size="36" font-weight="900" letter-spacing="1">OIL TEMP</text>
+                    <text id="valOilT800" x="434" y="30" fill="#FFFFFF" font-size="52" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">105<tspan dx="4" letter-spacing="0" font-size="30" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                    <rect x="0" y="48" width="434" height="30" rx="4" fill="url(#dot-800-bg)"/>
+                    <rect id="barOilT800" x="0" y="48" width="239" height="30" rx="4" fill="url(#dot-800-fill)"/>
+                    <line x1="295" y1="40" x2="295" y2="86" stroke="#FF0044" stroke-width="3.5"/>
+                    <polygon points="291,40 299,40 295,46" fill="#FF0044"/>
+                    <text x="305" y="44" fill="#FF0044" font-size="13" font-weight="900">PK 118</text>
+                  </g>
+                </g>
+                <line x1="18" y1="318" x2="456" y2="318" stroke="#151922" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+                <!-- ROW 3: OIL PRESS -->
+                <g transform="translate(18, 319)">
+                  <g transform="translate(0, 26)">
+                    <text id="lblOilP800" x="0" y="28" fill="#FFFFFF" font-size="36" font-weight="900" letter-spacing="1">OIL PRESS</text>
+                    <text id="valOilP800" x="434" y="30" fill="#FFFFFF" font-size="50" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">5.20<tspan dx="4" letter-spacing="0" font-size="28" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan></text>
+                    <rect x="0" y="48" width="434" height="30" rx="4" fill="url(#dot-800-bg)"/>
+                    <rect id="barOilP800" x="0" y="48" width="226" height="30" rx="4" fill="url(#dot-800-fill)"/>
+                    <line x1="78" y1="40" x2="78" y2="86" stroke="#FFCC00" stroke-width="3.5"/>
+                    <polygon points="74,40 82,40 78,46" fill="#FFCC00"/>
+                    <text x="86" y="44" fill="#FFCC00" font-size="13" font-weight="900">MIN 1.8</text>
+                  </g>
+                </g>
+
+                <!-- RIGHT ZONE -->
+                <g transform="translate(478, 4)">
+                  <rect x="0" y="0" width="318" height="472" rx="6" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+                  <g transform="translate(18, 14)">
+                    <rect x="0" y="0" width="108" height="34" rx="4" fill="#FFFFFF"/>
+                    <text x="54" y="24" fill="#000000" font-size="18" font-weight="900" text-anchor="middle">TRIP A</text>
+                    <rect x="118" y="0" width="108" height="34" rx="4" fill="#131720" stroke="#252D3D" stroke-width="1"/>
+                    <text x="172" y="24" fill="#66758C" font-size="18" font-weight="800" text-anchor="middle">TRIP B</text>
+                    <text x="282" y="23" fill="#4A5668" font-size="14" font-weight="700" text-anchor="end">[RST]</text>
+                  </g>
+                  <g transform="translate(18, 76)">
+                    <text x="0" y="28" fill="#FFFFFF" font-size="28" font-weight="900" letter-spacing="1">TRIP DIST</text>
+                    <text id="valTripA800" x="282" y="28" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">142.8<tspan dx="4" letter-spacing="0" font-size="24" font-weight="800" fill="#FFFFFF">km</tspan></text>
+                  </g>
+                  <line x1="18" y1="126" x2="300" y2="126" stroke="#151922" stroke-width="1.5"/>
+                  <g transform="translate(18, 144)">
+                    <text x="0" y="26" fill="#FFFFFF" font-size="28" font-weight="900" letter-spacing="1">AVG FUEL</text>
+                    <text x="282" y="26" fill="#FFFFFF" font-size="36" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">11.4<tspan dx="4" letter-spacing="0" font-size="24" font-weight="800" fill="#FFFFFF">km/L</tspan></text>
+                    <rect x="0" y="40" width="282" height="14" rx="3" fill="url(#dot-800-mini-bg)"/>
+                    <rect x="0" y="40" width="161" height="14" rx="3" fill="url(#dot-800-mini-fill)"/>
+                  </g>
+                  <line x1="18" y1="226" x2="300" y2="226" stroke="#151922" stroke-width="1.5"/>
+                  <g transform="translate(18, 244)">
+                    <text x="0" y="26" fill="#FFFFFF" font-size="28" font-weight="900" letter-spacing="1">INST FUEL</text>
+                    <text id="valInst800" x="282" y="26" fill="#FFFFFF" font-size="36" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">13.8<tspan dx="4" letter-spacing="0" font-size="24" font-weight="800" fill="#FFFFFF">km/L</tspan></text>
+                    <rect x="0" y="40" width="282" height="16" rx="3" fill="url(#dot-800-mini-bg)"/>
+                    <rect id="barInst800" x="0" y="40" width="195" height="16" rx="3" fill="url(#dot-800-mini-fill)"/>
+                  </g>
+                  <line x1="18" y1="328" x2="300" y2="328" stroke="#151922" stroke-width="1.5"/>
+                  <g transform="translate(18, 348)">
+                    <text id="lblFuel800" x="0" y="26" fill="#FFFFFF" font-size="26" font-weight="900">FUEL</text>
+                    <text id="valFuel800" x="130" y="26" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">74<tspan font-size="24" font-weight="800" fill="#FFFFFF">%</tspan></text>
+                    <rect x="0" y="40" width="130" height="14" rx="3" fill="url(#dot-800-mini-bg)"/>
+                    <rect id="barFuel800" x="0" y="40" width="96" height="14" rx="3" fill="url(#dot-800-mini-fill)"/>
+
+                    <text x="156" y="26" fill="#FFFFFF" font-size="26" font-weight="900">VOLT</text>
+                    <text x="282" y="26" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">14.2<tspan font-size="24" font-weight="800" fill="#FFFFFF">V</tspan></text>
+                    <rect x="156" y="40" width="126" height="14" rx="3" fill="url(#dot-800-mini-bg)"/>
+                    <rect x="156" y="40" width="88" height="14" rx="3" fill="url(#dot-800-mini-fill)"/>
+                  </g>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <span style="font-size:11px; color:#7F8EA3;">외곽 모듈 베젤: 105.5 × 67.2mm / 액정: 93.7 × 56.2mm</span>
+        </div>
+
+        <!-- 4. 4.3 INCH STANDARD (480x272): 95.0mm x 53.9mm Active -->
+        <div class="bezel-wrap">
+          <span class="bezel-label" style="color:var(--orange);">④ 4.3인치 표준 (480×272) — 액정 95.0 × 53.9mm (128 PPI)</span>
+          <div class="pcb-bezel-430">
+            <div class="box-430">
+              <svg id="simSvg480" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 272" width="100%" height="100%" style="background:#000000; font-family:'Segoe UI', -apple-system, sans-serif;">
+                <defs>
+                  <pattern id="dot-480-fill" width="6" height="18" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="4" height="18" fill="#FFFFFF" rx="0.8"/>
+                    <rect x="4" y="0" width="2" height="18" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-480-fill-yellow" width="6" height="18" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="4" height="18" fill="#FFB800" rx="0.8"/>
+                    <rect x="4" y="0" width="2" height="18" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-480-fill-red" width="6" height="18" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="4" height="18" fill="#FF2244" rx="0.8"/>
+                    <rect x="4" y="0" width="2" height="18" fill="#000000"/>
+                  </pattern>
+                  <pattern id="dot-480-bg" width="6" height="18" patternUnits="userSpaceOnUse">
+                    <rect x="0" y="0" width="4" height="18" fill="#131720" rx="0.8"/>
+                    <rect x="4" y="0" width="2" height="18" fill="#000000"/>
+                  </pattern>
+                </defs>
+                <rect x="1" y="1" width="478" height="270" rx="5" fill="#050608" stroke="#1C222E" stroke-width="1.5"/>
+                <rect x="3" y="3" width="284" height="266" rx="5" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+                
+                <!-- ROW 1: WATER -->
+                <g transform="translate(14, 3)">
+                  <g transform="translate(0, 14)">
+                    <text id="lblWater480" x="0" y="19" fill="#FFFFFF" font-size="24" font-weight="900">WATER</text>
+                    <text id="valWater480" x="260" y="21" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">92<tspan dx="4" letter-spacing="0" font-size="18" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                    <rect x="0" y="28" width="260" height="18" rx="3" fill="url(#dot-480-bg)"/>
+                    <rect id="barWater480" x="0" y="28" width="169" height="18" rx="3" fill="url(#dot-480-fill)"/>
+                    <line x1="182" y1="23" x2="182" y2="50" stroke="#FF0044" stroke-width="2.5"/>
+                    <text x="188" y="25" fill="#FF0044" font-size="10" font-weight="900">PK 96</text>
+                  </g>
+                </g>
+                <line x1="14" y1="91" x2="274" y2="91" stroke="#151922" stroke-width="1" stroke-dasharray="3 2"/>
+
+                <!-- ROW 2: OIL TEMP -->
+                <g transform="translate(14, 92)">
+                  <g transform="translate(0, 14)">
+                    <text id="lblOilT480" x="0" y="19" fill="#FFFFFF" font-size="24" font-weight="900">OIL TEMP</text>
+                    <text id="valOilT480" x="260" y="21" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">105<tspan dx="4" letter-spacing="0" font-size="18" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan></text>
+                    <rect x="0" y="28" width="260" height="18" rx="3" fill="url(#dot-480-bg)"/>
+                    <rect id="barOilT480" x="0" y="28" width="143" height="18" rx="3" fill="url(#dot-480-fill)"/>
+                    <line x1="177" y1="23" x2="177" y2="50" stroke="#FF0044" stroke-width="2.5"/>
+                    <text x="183" y="25" fill="#FF0044" font-size="10" font-weight="900">PK 118</text>
+                  </g>
+                </g>
+                <line x1="14" y1="180" x2="274" y2="180" stroke="#151922" stroke-width="1" stroke-dasharray="3 2"/>
+
+                <!-- ROW 3: OIL PRESS -->
+                <g transform="translate(14, 181)">
+                  <g transform="translate(0, 14)">
+                    <text id="lblOilP480" x="0" y="19" fill="#FFFFFF" font-size="22" font-weight="900">OIL PRESS</text>
+                    <text id="valOilP480" x="260" y="21" fill="#FFFFFF" font-size="30" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">5.20<tspan dx="4" letter-spacing="0" font-size="17" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan></text>
+                    <rect x="0" y="28" width="260" height="18" rx="3" fill="url(#dot-480-bg)"/>
+                    <rect id="barOilP480" x="0" y="28" width="135" height="18" rx="3" fill="url(#dot-480-fill)"/>
+                    <line x1="47" y1="23" x2="47" y2="50" stroke="#FFCC00" stroke-width="2.5"/>
+                    <text x="52" y="25" fill="#FFCC00" font-size="10" font-weight="900">MIN 1.8</text>
+                  </g>
+                </g>
+
+                <!-- RIGHT ZONE -->
+                <g transform="translate(289, 3)">
+                  <rect x="0" y="0" width="188" height="266" rx="5" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+                  <g transform="translate(12, 10)">
+                    <rect x="0" y="0" width="62" height="22" rx="3" fill="#FFFFFF"/>
+                    <text x="31" y="16" fill="#000000" font-size="13" font-weight="900" text-anchor="middle">TRIP A</text>
+                    <rect x="68" y="0" width="62" height="22" rx="3" fill="#131720" stroke="#252D3D" stroke-width="1"/>
+                    <text x="99" y="16" fill="#66758C" font-size="13" font-weight="800" text-anchor="middle">TRIP B</text>
+                    <text x="166" y="15" fill="#4A5668" font-size="10" font-weight="700" text-anchor="end">RST</text>
+                  </g>
+                  <g transform="translate(12, 44)">
+                    <text x="0" y="18" fill="#FFFFFF" font-size="18" font-weight="900">DIST</text>
+                    <text id="valTripA480" x="166" y="19" fill="#FFFFFF" font-size="24" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">142.8<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">km</tspan></text>
+                  </g>
+                  <line x1="12" y1="78" x2="176" y2="78" stroke="#151922" stroke-width="1"/>
+                  <g transform="translate(12, 88)">
+                    <text x="0" y="17" fill="#FFFFFF" font-size="18" font-weight="900">AVG</text>
+                    <text x="166" y="18" fill="#FFFFFF" font-size="24" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">11.4<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">k/L</tspan></text>
+                    <rect x="0" y="26" width="166" height="8" rx="2" fill="url(#dot-480-bg)"/>
+                    <rect x="0" y="26" width="95" height="8" rx="2" fill="url(#dot-480-fill)"/>
+                  </g>
+                  <line x1="12" y1="134" x2="176" y2="134" stroke="#151922" stroke-width="1"/>
+                  <g transform="translate(12, 144)">
+                    <text x="0" y="17" fill="#FFFFFF" font-size="18" font-weight="900">INST</text>
+                    <text id="valInst480" x="166" y="18" fill="#FFFFFF" font-size="24" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">13.8<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">k/L</tspan></text>
+                    <rect x="0" y="26" width="166" height="9" rx="2" fill="url(#dot-480-bg)"/>
+                    <rect id="barInst480" x="0" y="26" width="115" height="9" rx="2" fill="url(#dot-480-fill)"/>
+                  </g>
+                  <line x1="12" y1="192" x2="176" y2="192" stroke="#151922" stroke-width="1"/>
+                  <g transform="translate(12, 204)">
+                    <text id="lblFuel480" x="0" y="18" fill="#FFFFFF" font-size="16" font-weight="900">FUEL</text>
+                    <text id="valFuel480" x="74" y="19" fill="#FFFFFF" font-size="21" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">74<tspan font-size="15" font-weight="800" fill="#FFFFFF">%</tspan></text>
+                    <rect x="0" y="27" width="74" height="8" rx="2" fill="url(#dot-480-bg)"/>
+                    <rect id="barFuel480" x="0" y="27" width="55" height="8" rx="2" fill="url(#dot-480-fill)"/>
+
+                    <text x="90" y="18" fill="#FFFFFF" font-size="16" font-weight="900">VOLT</text>
+                    <text x="166" y="19" fill="#FFFFFF" font-size="21" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">14.2<tspan font-size="15" font-weight="800" fill="#FFFFFF">V</tspan></text>
+                    <rect x="90" y="27" width="76" height="8" rx="2" fill="url(#dot-480-bg)"/>
+                    <rect x="90" y="27" width="53" height="8" rx="2" fill="url(#dot-480-fill)"/>
+                  </g>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <span style="font-size:11px; color:#7F8EA3;">외곽 모듈 베젤: 105.5 × 67.2mm / 액정: 95.0 × 53.9mm</span>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE SIMULATOR CONTROLS -->
+      <div class="sim-panel">
+        <div class="sim-row">
+          <button class="preset-btn" onclick="applyPreset('normal')">⚪ 평상시 주행 (All White)</button>
+          <button class="preset-btn" onclick="applyPreset('caution')" style="border-color:var(--yellow); color:var(--yellow);">🟡 임계 주의 (수온 99℃ / 유온 116℃)</button>
+          <button class="preset-btn" onclick="applyPreset('danger')" style="border-color:var(--red); color:var(--red);">🔴 서킷 위험 경보 (유온 124℃ / 저연료 8%)</button>
+          <button class="preset-btn" onclick="applyPreset('slip')" style="border-color:var(--green); color:var(--green);">⚡ 휠스핀 TRC &amp; ABS 개입 (Page 2 연동)</button>
+        </div>
+
+        <div class="sim-grid">
+          <div class="sim-ctrl">
+            <div class="sim-ctrl-top"><span>수온 (WATER T.) [0x360]</span><span id="txtWater">92 ℃</span></div>
+            <input type="range" id="rngWater" min="40" max="130" value="92" oninput="updateSimFromSliders()">
+          </div>
+          <div class="sim-ctrl">
+            <div class="sim-ctrl-top"><span>유온 (OIL T.) [0x360]</span><span id="txtOilT">105 ℃</span></div>
+            <input type="range" id="rngOilT" min="40" max="145" value="105" oninput="updateSimFromSliders()">
+          </div>
+          <div class="sim-ctrl">
+            <div class="sim-ctrl-top"><span>유압 (OIL P.) [ADS1115]</span><span id="txtOilP">5.20 bar</span></div>
+            <input type="range" id="rngOilP" min="0" max="900" value="520" oninput="updateSimFromSliders()">
+          </div>
+          <div class="sim-ctrl">
+            <div class="sim-ctrl-top"><span>연료량 (FUEL) [10단 바]</span><span id="txtFuel">74 %</span></div>
+            <input type="range" id="rngFuel" min="0" max="100" value="74" oninput="updateSimFromSliders()">
+          </div>
+          <div class="sim-ctrl">
+            <div class="sim-ctrl-top"><span>순간연비 (INST FUEL)</span><span id="txtInst">13.8 km/L</span></div>
+            <input type="range" id="rngInst" min="20" max="250" value="138" oninput="updateSimFromSliders()">
+          </div>
+          <div class="sim-ctrl">
+            <div class="sim-ctrl-top"><span>후륜 슬립 &amp; TRC/ABS [0x0D4]</span><span id="txtSlip">0.0 % (NORMAL)</span></div>
+            <input type="range" id="rngSlip" min="0" max="250" value="0" oninput="updateSimFromSliders()">
+          </div>
+        </div>
+
+        <div class="can-log-box" id="canHexLog">
+          [ESP32-S3 TWAI 500kbps Live CAN Stream] ID 0x360: 00 00 91 84 00 00 00 00 | ID 0x0D4: 64 06 64 06 64 06 64 06 | ADS1115 Ch0: 2.58V (5.20 bar)
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let currentMode = 'mode-32qhd';
+    let userZoomFactor = 1.0;
+    let currentPage = 1;
+    let tripADist = 142.8;
+
+    // 32" QHD (2560x1440) -> 사용자 모니터 10cm 실측 자 104% 보정값 반영 (1mm = 3.7582 physical device pixels)
+    // iPhone 15 Pro Max (460 PPI, 932pt / 151.7mm) -> 1mm = 6.1437 CSS pt
+    function updatePhysicalScale() {
+      const dpr = window.devicePixelRatio || 1.0;
+      let basePxPerMm = 3.7582 / dpr;
+
+      if (currentMode === 'mode-32qhd') {
+        basePxPerMm = (3.7582 / dpr) * userZoomFactor;
+        const w316 = Math.round(74.77 * basePxPerMm);
+        const h316 = Math.round(29.18 * basePxPerMm);
+        const w340 = Math.round(82.56 * basePxPerMm);
+        const h340 = Math.round(23.22 * basePxPerMm);
+        const w430 = Math.round(93.65 * basePxPerMm);
+        const h430 = Math.round(56.19 * basePxPerMm);
+        document.getElementById('dprInfo').innerHTML =
+          `🖥️ <strong>32" QHD 1:1 실물 칼리브레이션 (104% 실측 보정 반영, DPR=${dpr.toFixed(2)}x):</strong> ` +
+          `3.16" = <strong>${w316}×${h316}px</strong> | ` +
+          `3.4" = <strong>${w340}×${h340}px</strong> | ` +
+          `4.3" = <strong>${w430}×${h430}px</strong>`;
+      } else if (currentMode === 'mode-ip-real') {
+        basePxPerMm = 6.1437 * userZoomFactor;
+        document.getElementById('dprInfo').innerHTML =
+          `📱 <strong>아이폰 15 Pro Max (460 PPI) 1:1 실물 칼리브레이션:</strong> 1mm = 6.144 pt 기준 실물 크기 표시 중`;
+      } else {
+        basePxPerMm = 8.5 * userZoomFactor;
+        document.getElementById('dprInfo').innerHTML =
+          `🔍 <strong>화면 꽉 찬 확대 뷰:</strong> 디테일 검수를 위해 화면 가로폭에 맞춰 크게 확대한 상태입니다.`;
+      }
+
+      document.documentElement.style.setProperty('--px-per-mm', basePxPerMm + 'px');
+    }
+
+    function setMode(modeName) {
+      currentMode = modeName;
+      document.body.className = modeName;
+      document.getElementById('btnQhd').classList.toggle('active', modeName === 'mode-32qhd');
+      document.getElementById('btnReal').classList.toggle('active', modeName === 'mode-ip-real');
+      document.getElementById('btnFull').classList.toggle('active', modeName === 'mode-full');
+      updatePhysicalScale();
+    }
+
+    function onZoomChange(val) {
+      userZoomFactor = parseInt(val, 10) / 100.0;
+      document.getElementById('zoomVal').innerText = val + '%';
+      updatePhysicalScale();
+    }
+
+    window.addEventListener('resize', updatePhysicalScale);
+
+    function switchPage(p) {
+      currentPage = p;
+      document.getElementById('page1Group').style.display = (p === 1) ? 'block' : 'none';
+      document.getElementById('page2Group').style.display = (p === 2) ? 'block' : 'none';
+      if (document.getElementById('page1Group34')) {
+        document.getElementById('page1Group34').style.display = (p === 1) ? 'block' : 'none';
+        document.getElementById('page2Group34').style.display = (p === 2) ? 'block' : 'none';
+      }
+      updateSimFromSliders();
+    }
+
+    function resetTrip() {
+      tripADist = 0.0;
+      document.getElementById('valTripA').innerHTML = `0.0<tspan dx="4" letter-spacing="0" font-size="24" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km</tspan>`;
+      if (document.getElementById('valTripA34')) {
+        document.getElementById('valTripA34').innerHTML = `0.0<tspan dx="3" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km</tspan>`;
+      }
+      if (document.getElementById('valTripA800')) {
+        document.getElementById('valTripA800').innerHTML = `0.0<tspan dx="4" letter-spacing="0" font-size="24" font-weight="800" fill="#FFFFFF">km</tspan>`;
+      }
+      if (document.getElementById('valTripA480')) {
+        document.getElementById('valTripA480').innerHTML = `0.0<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">km</tspan>`;
+      }
+    }
+
+    function getWarnColor(val, caution, danger, isLowWarn) {
+      if (!isLowWarn) {
+        if (val >= danger) return '#FF2244';
+        if (val >= caution) return '#FFB800';
+        return '#FFFFFF';
+      } else {
+        if (val <= danger) return '#FF2244';
+        if (val <= caution) return '#FFB800';
+        return '#FFFFFF';
+      }
+    }
+
+    function applyPreset(type) {
+      if (type === 'normal') {
+        document.getElementById('rngWater').value = 92;
+        document.getElementById('rngOilT').value = 105;
+        document.getElementById('rngOilP').value = 520;
+        document.getElementById('rngFuel').value = 74;
+        document.getElementById('rngInst').value = 138;
+        document.getElementById('rngSlip').value = 0;
+      } else if (type === 'caution') {
+        document.getElementById('rngWater').value = 99;
+        document.getElementById('rngOilT').value = 116;
+        document.getElementById('rngOilP').value = 175;
+        document.getElementById('rngFuel').value = 18;
+        document.getElementById('rngInst').value = 85;
+        document.getElementById('rngSlip').value = 35;
+      } else if (type === 'danger') {
+        document.getElementById('rngWater').value = 108;
+        document.getElementById('rngOilT').value = 124;
+        document.getElementById('rngOilP').value = 95;
+        document.getElementById('rngFuel').value = 8;
+        document.getElementById('rngInst').value = 52;
+        document.getElementById('rngSlip').value = 0;
+      } else if (type === 'slip') {
+        document.getElementById('rngWater').value = 95;
+        document.getElementById('rngOilT').value = 112;
+        document.getElementById('rngOilP').value = 580;
+        document.getElementById('rngFuel').value = 62;
+        document.getElementById('rngInst').value = 64;
+        document.getElementById('rngSlip').value = 125;
+        switchPage(2);
+      }
+      updateSimFromSliders();
+    }
+
+    function updateSimFromSliders() {
+      const water = parseInt(document.getElementById('rngWater').value, 10);
+      const oilT  = parseInt(document.getElementById('rngOilT').value, 10);
+      const oilP  = parseInt(document.getElementById('rngOilP').value, 10) / 100.0;
+      const fuel  = parseInt(document.getElementById('rngFuel').value, 10);
+      const inst  = parseInt(document.getElementById('rngInst').value, 10) / 10.0;
+      const slip  = parseInt(document.getElementById('rngSlip').value, 10) / 10.0;
+
+      document.getElementById('txtWater').innerText = `${water} ℃`;
+      document.getElementById('txtOilT').innerText  = `${oilT} ℃`;
+      document.getElementById('txtOilP').innerText  = `${oilP.toFixed(2)} bar`;
+      document.getElementById('txtFuel').innerText  = `${fuel} %`;
+      document.getElementById('txtInst').innerText  = `${inst.toFixed(1)} km/L`;
+
+      const colWater = getWarnColor(water, 98, 105, false);
+      const colOilT  = getWarnColor(oilT, 115, 122, false);
+      const colOilP  = getWarnColor(oilP, 1.8, 1.2, true);
+      const colFuel  = getWarnColor(fuel, 20, 10, true);
+      const rearSpd  = Math.round(100 * (1 + slip / 100.0));
+      const colSlip  = getWarnColor(slip, 5.0, 10.0, false);
+      let trcText = 'NORMAL';
+      if (slip >= 10.0) trcText = 'TRC ACT!';
+      else if (slip >= 5.0) trcText = 'VSC SPT';
+
+      document.getElementById('lblWater').setAttribute('fill', colWater);
+      document.getElementById('valWater').setAttribute('fill', colWater);
+      document.getElementById('valWater').innerHTML = `${water}<tspan dx="4" letter-spacing="0" font-size="25" font-weight="800" fill="${colWater}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+
+      document.getElementById('lblOilT').setAttribute('fill', colOilT);
+      document.getElementById('valOilT').setAttribute('fill', colOilT);
+      document.getElementById('valOilT').innerHTML = `${oilT}<tspan dx="4" letter-spacing="0" font-size="25" font-weight="800" fill="${colOilT}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+
+      document.getElementById('lblOilP').setAttribute('fill', colOilP);
+      document.getElementById('valOilP').setAttribute('fill', colOilP);
+      document.getElementById('valOilP').innerHTML = `${oilP.toFixed(2)}<tspan dx="4" letter-spacing="0" font-size="23" font-weight="800" fill="${colOilP}" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan>`;
+
+      document.getElementById('valInstFuel').innerHTML = `${inst.toFixed(1)}<tspan dx="4" letter-spacing="0" font-size="22" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km/L</tspan>`;
+
+      document.getElementById('lblFuel').setAttribute('fill', colFuel);
+      document.getElementById('valFuel').setAttribute('fill', colFuel);
+      document.getElementById('valFuel').innerHTML = `${fuel}<tspan dx="4" letter-spacing="0" font-size="25" font-weight="800" fill="${colFuel}" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan>`;
+
+      // 3.16" 수온/유온/유압 연속 바 그래프 업데이트 (height 137px, y 145에서 시작)
+      const fracWater = Math.max(0, Math.min(1.0, (water - 50) / 75.0)); // 50~125℃
+      const hWater316 = Math.round(fracWater * 137);
+      const elBarWater316 = document.getElementById('barWater316');
+      if (elBarWater316) {
+        elBarWater316.setAttribute('y', 145 - hWater316);
+        elBarWater316.setAttribute('height', hWater316);
+      }
+
+      const fracOilT = Math.max(0, Math.min(1.0, (oilT - 50) / 90.0)); // 50~140℃
+      const hOilT316 = Math.round(fracOilT * 137);
+      const elBarOilT316 = document.getElementById('barOilT316');
+      if (elBarOilT316) {
+        elBarOilT316.setAttribute('y', 145 - hOilT316);
+        elBarOilT316.setAttribute('height', hOilT316);
+      }
+
+      const fracOilP = Math.max(0, Math.min(1.0, oilP / 8.0)); // 0~8.0 bar
+      const hOilP316 = Math.round(fracOilP * 137);
+      const elBarOilP316 = document.getElementById('barOilP316');
+      if (elBarOilP316) {
+        elBarOilP316.setAttribute('y', 145 - hOilP316);
+        elBarOilP316.setAttribute('height', hOilP316);
+      }
+
+      // 3.16" & 3.4" 그라디언트 주의(Caution) 베이스 색상 동적 갱신
+      const colWaterBase = (water >= 98) ? '#FFB800' : '#FFFFFF';
+      const colOilTBase  = (oilT >= 115) ? '#FFB800' : '#FFFFFF';
+      const colOilPBase  = (oilP <= 1.8 && oilP > 1.2) ? '#FFB800' : '#FFFFFF';
+
+      const sW1_316 = document.getElementById('stopWater1_316');
+      if (sW1_316) {
+        sW1_316.setAttribute('stop-color', colWaterBase);
+        document.getElementById('stopWater2_316').setAttribute('stop-color', colWaterBase);
+        document.getElementById('stopOilT1_316').setAttribute('stop-color', colOilTBase);
+        document.getElementById('stopOilT2_316').setAttribute('stop-color', colOilTBase);
+        document.getElementById('stopOilP3_316').setAttribute('stop-color', colOilPBase);
+        document.getElementById('stopOilP4_316').setAttribute('stop-color', colOilPBase);
+      }
+
+      const activeSegs = Math.ceil(fuel / 10.0);
+      for (let i = 1; i <= 10; i++) {
+        const segEl = document.getElementById('fseg' + i);
+        if (i <= activeSegs) {
+          segEl.setAttribute('fill', (i === 1 || fuel <= 10) ? '#FF2244' : (fuel <= 20 ? '#FFB800' : '#FFFFFF'));
+        } else {
+          segEl.setAttribute('fill', '#141822');
+        }
+      }
+
+      // 3.4" (640x180) 동시 업데이트
+      if (document.getElementById('lblWater34')) {
+        document.getElementById('lblWater34').setAttribute('fill', colWater);
+        document.getElementById('valWater34').setAttribute('fill', colWater);
+        document.getElementById('valWater34').innerHTML = `${water}<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="${colWater}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+
+        document.getElementById('lblOilT34').setAttribute('fill', colOilT);
+        document.getElementById('valOilT34').setAttribute('fill', colOilT);
+        document.getElementById('valOilT34').innerHTML = `${oilT}<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="${colOilT}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+
+        document.getElementById('lblOilP34').setAttribute('fill', colOilP);
+        document.getElementById('valOilP34').setAttribute('fill', colOilP);
+        document.getElementById('valOilP34').innerHTML = `${oilP.toFixed(2)}<tspan dx="3" letter-spacing="0" font-size="15" font-weight="800" fill="${colOilP}" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan>`;
+
+        document.getElementById('valInstFuel34').innerHTML = `${inst.toFixed(1)}<tspan dx="3" letter-spacing="0" font-size="14" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2">km/L</tspan>`;
+
+        document.getElementById('lblFuel34').setAttribute('fill', colFuel);
+        document.getElementById('valFuel34').setAttribute('fill', colFuel);
+        document.getElementById('valFuel34').innerHTML = `${fuel}<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="${colFuel}" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan>`;
+
+        // 3.4" 수온/유온/유압 연속 바 그래프 업데이트 (height 76px, y 81에서 시작)
+        const hWater34 = Math.round(fracWater * 76);
+        const elBarWater34 = document.getElementById('barWater34');
+        if (elBarWater34) {
+          elBarWater34.setAttribute('y', 81 - hWater34);
+          elBarWater34.setAttribute('height', hWater34);
+        }
+
+        const hOilT34 = Math.round(fracOilT * 76);
+        const elBarOilT34 = document.getElementById('barOilT34');
+        if (elBarOilT34) {
+          elBarOilT34.setAttribute('y', 81 - hOilT34);
+          elBarOilT34.setAttribute('height', hOilT34);
+        }
+
+        const hOilP34 = Math.round(fracOilP * 76);
+        const elBarOilP34 = document.getElementById('barOilP34');
+        if (elBarOilP34) {
+          elBarOilP34.setAttribute('y', 81 - hOilP34);
+          elBarOilP34.setAttribute('height', hOilP34);
+        }
+
+        const sW1_34 = document.getElementById('stopWater1_34');
+        if (sW1_34) {
+          sW1_34.setAttribute('stop-color', colWaterBase);
+          document.getElementById('stopWater2_34').setAttribute('stop-color', colWaterBase);
+          document.getElementById('stopOilT1_34').setAttribute('stop-color', colOilTBase);
+          document.getElementById('stopOilT2_34').setAttribute('stop-color', colOilTBase);
+          document.getElementById('stopOilP3_34').setAttribute('stop-color', colOilPBase);
+          document.getElementById('stopOilP4_34').setAttribute('stop-color', colOilPBase);
+        }
+
+        for (let i = 1; i <= 10; i++) {
+          const segEl34 = document.getElementById('fseg' + i + '_34');
+          if (segEl34) {
+            if (i <= activeSegs) {
+              segEl34.setAttribute('fill', (i === 1 || fuel <= 10) ? '#FF2244' : (fuel <= 20 ? '#FFB800' : '#FFFFFF'));
+            } else {
+              segEl34.setAttribute('fill', '#141822');
+            }
+          }
+        }
+
+        document.getElementById('lblSlip34').setAttribute('fill', colSlip);
+        document.getElementById('valSlip34').setAttribute('fill', colSlip);
+        document.getElementById('valSlip34').innerHTML = `${slip.toFixed(1)}<tspan dx="3" letter-spacing="0" font-size="16" font-weight="800" fill="${colSlip}" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan>`;
+
+        document.getElementById('lblTrcState34').setAttribute('fill', colSlip);
+        document.getElementById('valTrcState34').setAttribute('fill', colSlip);
+        document.getElementById('valTrcState34').textContent = trcText;
+
+        document.getElementById('lblRearSpd34').setAttribute('fill', colSlip);
+        document.getElementById('valRearSpd34').setAttribute('fill', colSlip);
+        document.getElementById('valRearSpd34').textContent = `${rearSpd}/${rearSpd}`;
+
+        document.getElementById('simBadgeTxt34').textContent = `PAGE ${currentPage} // ${trcText}`;
+      }
+
+      // 4.3" High-Res (800x480) 동시 업데이트
+      if (document.getElementById('lblWater800')) {
+        document.getElementById('lblWater800').setAttribute('fill', colWater);
+        document.getElementById('valWater800').setAttribute('fill', colWater);
+        document.getElementById('valWater800').innerHTML = `${water}<tspan dx="4" letter-spacing="0" font-size="30" font-weight="800" fill="${colWater}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+        const patWater800 = (colWater === '#FF2244') ? 'url(#dot-800-fill-red)' : ((colWater === '#FFB800') ? 'url(#dot-800-fill-yellow)' : 'url(#dot-800-fill)');
+        document.getElementById('barWater800').setAttribute('fill', patWater800);
+        document.getElementById('barWater800').setAttribute('width', Math.max(0, Math.min(434, Math.round(((water - 50) / 70.0) * 434))));
+
+        document.getElementById('lblOilT800').setAttribute('fill', colOilT);
+        document.getElementById('valOilT800').setAttribute('fill', colOilT);
+        document.getElementById('valOilT800').innerHTML = `${oilT}<tspan dx="4" letter-spacing="0" font-size="30" font-weight="800" fill="${colOilT}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+        const patOilT800 = (colOilT === '#FF2244') ? 'url(#dot-800-fill-red)' : ((colOilT === '#FFB800') ? 'url(#dot-800-fill-yellow)' : 'url(#dot-800-fill)');
+        document.getElementById('barOilT800').setAttribute('fill', patOilT800);
+        document.getElementById('barOilT800').setAttribute('width', Math.max(0, Math.min(434, Math.round(((oilT - 50) / 90.0) * 434))));
+
+        document.getElementById('lblOilP800').setAttribute('fill', colOilP);
+        document.getElementById('valOilP800').setAttribute('fill', colOilP);
+        document.getElementById('valOilP800').innerHTML = `${oilP.toFixed(2)}<tspan dx="4" letter-spacing="0" font-size="28" font-weight="800" fill="${colOilP}" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan>`;
+        const patOilP800 = (colOilP === '#FF2244') ? 'url(#dot-800-fill-red)' : ((colOilP === '#FFB800') ? 'url(#dot-800-fill-yellow)' : 'url(#dot-800-fill)');
+        document.getElementById('barOilP800').setAttribute('fill', patOilP800);
+        document.getElementById('barOilP800').setAttribute('width', Math.max(0, Math.min(434, Math.round((oilP / 10.0) * 434))));
+
+        document.getElementById('valInst800').innerHTML = `${inst.toFixed(1)}<tspan dx="4" letter-spacing="0" font-size="24" font-weight="800" fill="#FFFFFF">km/L</tspan>`;
+        document.getElementById('barInst800').setAttribute('width', Math.max(0, Math.min(282, Math.round((inst / 25.0) * 282))));
+
+        document.getElementById('lblFuel800').setAttribute('fill', colFuel);
+        document.getElementById('valFuel800').setAttribute('fill', colFuel);
+        document.getElementById('valFuel800').innerHTML = `${fuel}<tspan font-size="24" font-weight="800" fill="${colFuel}">%</tspan>`;
+        document.getElementById('barFuel800').setAttribute('width', Math.max(0, Math.min(130, Math.round((fuel / 100.0) * 130))));
+      }
+
+      // 4.3" Standard (480x272) 동시 업데이트
+      if (document.getElementById('lblWater480')) {
+        document.getElementById('lblWater480').setAttribute('fill', colWater);
+        document.getElementById('valWater480').setAttribute('fill', colWater);
+        document.getElementById('valWater480').innerHTML = `${water}<tspan dx="4" letter-spacing="0" font-size="18" font-weight="800" fill="${colWater}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+        const patWater480 = (colWater === '#FF2244') ? 'url(#dot-480-fill-red)' : ((colWater === '#FFB800') ? 'url(#dot-480-fill-yellow)' : 'url(#dot-480-fill)');
+        document.getElementById('barWater480').setAttribute('fill', patWater480);
+        document.getElementById('barWater480').setAttribute('width', Math.max(0, Math.min(260, Math.round(((water - 50) / 70.0) * 260))));
+
+        document.getElementById('lblOilT480').setAttribute('fill', colOilT);
+        document.getElementById('valOilT480').setAttribute('fill', colOilT);
+        document.getElementById('valOilT480').innerHTML = `${oilT}<tspan dx="4" letter-spacing="0" font-size="18" font-weight="800" fill="${colOilT}" font-family="'Segoe UI', sans-serif" dy="-2">℃</tspan>`;
+        const patOilT480 = (colOilT === '#FF2244') ? 'url(#dot-480-fill-red)' : ((colOilT === '#FFB800') ? 'url(#dot-480-fill-yellow)' : 'url(#dot-480-fill)');
+        document.getElementById('barOilT480').setAttribute('fill', patOilT480);
+        document.getElementById('barOilT480').setAttribute('width', Math.max(0, Math.min(260, Math.round(((oilT - 50) / 90.0) * 260))));
+
+        document.getElementById('lblOilP480').setAttribute('fill', colOilP);
+        document.getElementById('valOilP480').setAttribute('fill', colOilP);
+        document.getElementById('valOilP480').innerHTML = `${oilP.toFixed(2)}<tspan dx="4" letter-spacing="0" font-size="17" font-weight="800" fill="${colOilP}" font-family="'Segoe UI', sans-serif" dy="-2">bar</tspan>`;
+        const patOilP480 = (colOilP === '#FF2244') ? 'url(#dot-480-fill-red)' : ((colOilP === '#FFB800') ? 'url(#dot-480-fill-yellow)' : 'url(#dot-480-fill)');
+        document.getElementById('barOilP480').setAttribute('fill', patOilP480);
+        document.getElementById('barOilP480').setAttribute('width', Math.max(0, Math.min(260, Math.round((oilP / 10.0) * 260))));
+
+        document.getElementById('valInst480').innerHTML = `${inst.toFixed(1)}<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">k/L</tspan>`;
+        document.getElementById('barInst480').setAttribute('width', Math.max(0, Math.min(166, Math.round((inst / 25.0) * 166))));
+
+        document.getElementById('lblFuel480').setAttribute('fill', colFuel);
+        document.getElementById('valFuel480').setAttribute('fill', colFuel);
+        document.getElementById('valFuel480').innerHTML = `${fuel}<tspan font-size="15" font-weight="800" fill="${colFuel}">%</tspan>`;
+        document.getElementById('barFuel480').setAttribute('width', Math.max(0, Math.min(74, Math.round((fuel / 100.0) * 74))));
+      }
+
+      document.getElementById('txtSlip').innerText = `${slip.toFixed(1)} % (${trcText})`;
+      document.getElementById('lblSlip').setAttribute('fill', colSlip);
+      document.getElementById('valSlip').setAttribute('fill', colSlip);
+      document.getElementById('valSlip').innerHTML = `${slip.toFixed(1)}<tspan dx="4" letter-spacing="0" font-size="26" font-weight="800" fill="${colSlip}" font-family="'Segoe UI', sans-serif" dy="-2">%</tspan>`;
+
+      document.getElementById('lblTrcState').setAttribute('fill', colSlip);
+      document.getElementById('valTrcState').setAttribute('fill', colSlip);
+      document.getElementById('valTrcState').textContent = trcText;
+
+      document.getElementById('lblRearSpd').setAttribute('fill', colSlip);
+      document.getElementById('valRearSpd').setAttribute('fill', colSlip);
+      document.getElementById('valRearSpd').textContent = `${rearSpd}/${rearSpd}`;
+
+      document.getElementById('simBadgeTxt').textContent = `PAGE ${currentPage} // ${trcText}`;
+
+      const hexWater = (water + 40).toString(16).toUpperCase().padStart(2, '0');
+      const hexOilT  = (oilT + 40).toString(16).toUpperCase().padStart(2, '0');
+      const adcVolt  = (0.5 + (oilP / 10.0) * 4.0).toFixed(2);
+      document.getElementById('canHexLog').innerText =
+        `[ESP32-S3 TWAI 500kbps Live CAN Stream] ID 0x360: 00 00 ${hexOilT} ${hexWater} 00 00 00 00 | ID 0x0D4 (Wheels): FL=100 FR=100 RL=${rearSpd} RR=${rearSpd} km/h | ADS1115 ADC: ${adcVolt}V (${oilP.toFixed(2)} bar)`;
+    }
+
+    window.onload = function() {
+      // PC(가로폭 900px 이상)에서는 32인치 QHD 1:1 실물 크기 모드로 즉시 시작!
+      if (window.innerWidth >= 900) {
+        setMode('mode-32qhd');
+      } else {
+        setMode('mode-ip-real');
+      }
+      updateSimFromSliders();
+    };
+  </script>
+</body>
+</html>

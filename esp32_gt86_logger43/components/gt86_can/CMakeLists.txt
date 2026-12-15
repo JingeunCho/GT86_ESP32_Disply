@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "gt86_can.c"
+        "gt86_can_sim.c"
+        "gt86_dtc_db.c"
+    INCLUDE_DIRS
+        "include"
+        "."
+    REQUIRES
+        driver
+        freertos
+        esp_timer
+        log
+        spiffs
+)

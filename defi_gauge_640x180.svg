@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 180" width="640" height="180" style="background:#000000; font-family:'Eurostile', 'Orbitron', 'Rajdhani', 'Segoe UI', -apple-system, sans-serif;">
+  <defs>
+    <!-- Water Temp Gradient (y1=81, y2=5, Danger >= 105C at y=25) -->
+    <linearGradient id="gradWater34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="74%" stop-color="#FFFFFF"/>
+      <stop offset="74%" stop-color="#FF2244"/>
+      <stop offset="100%" stop-color="#FF2244"/>
+    </linearGradient>
+
+    <!-- Oil Temp Gradient (y1=81, y2=5, Danger >= 120C at y=22) -->
+    <linearGradient id="gradOilT34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="78%" stop-color="#FFFFFF"/>
+      <stop offset="78%" stop-color="#FF2244"/>
+      <stop offset="100%" stop-color="#FF2244"/>
+    </linearGradient>
+
+    <!-- Oil Press Gradient (y1=81, y2=5, Low <= 1.2 bar at y=70, High >= 6.5 bar at y=19) -->
+    <linearGradient id="gradOilP34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF2244"/>
+      <stop offset="15%" stop-color="#FF2244"/>
+      <stop offset="15%" stop-color="#FFFFFF"/>
+      <stop offset="82%" stop-color="#FFFFFF"/>
+      <stop offset="82%" stop-color="#FF2244"/>
+      <stop offset="100%" stop-color="#FF2244"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Solid Pure Jet Black Background -->
+  <rect width="640" height="180" fill="#000000"/>
+
+  <!-- Page Indicator Badge (Top Center Sleek Pill) -->
+  <g transform="translate(280, 4)">
+    <rect x="0" y="0" width="80" height="12" rx="2" fill="#141822"/>
+    <text x="40" y="9" fill="#00E5FF" font-size="8" font-weight="900" text-anchor="middle" letter-spacing="1">PAGE 1</text>
+  </g>
+
+  <!-- Hairline Grid Dividers -->
+  <line x1="213" y1="6" x2="213" y2="174" stroke="#161A22" stroke-width="1.2"/>
+  <line x1="426" y1="6" x2="426" y2="174" stroke="#161A22" stroke-width="1.2"/>
+  <line x1="6" y1="90" x2="634" y2="90" stroke="#181F2B" stroke-width="1.2"/>
+
+  <!-- ======================================================== -->
+  <!-- ROW 1 (상단 1열 - 엔진 3총사: 수온 / 유온 / 유압)               -->
+  <!-- ======================================================== -->
+
+  <!-- 1. WATER TEMP (상단 좌측) -->
+  <g transform="translate(8, 4)">
+    <!-- 연속 바 그래프 (width=32, 연료 막대와 동일 굵기) -->
+    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+    <!-- 위험 구간 (105℃ 이상, y=5..25) -->
+    <rect x="8" y="5" width="32" height="20" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="25" x2="40" y2="25" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <!-- 활성 연속 게이지 바 (92℃ -> 43px) -->
+    <rect x="8" y="38" width="32" height="43" rx="3" fill="url(#gradWater34)"/>
+
+    <text x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">WATER T.</text>
+    <text x="198" y="72" fill="#FFFFFF" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">92<tspan dx="3" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2" letter-spacing="0">℃</tspan></text>
+  </g>
+
+  <!-- 2. OIL TEMP (상단 중앙) -->
+  <g transform="translate(221, 4)">
+    <!-- 연속 바 그래프 (width=32) -->
+    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+    <!-- 위험 구간 (120℃ 이상, y=5..22) -->
+    <rect x="8" y="5" width="32" height="17" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="22" x2="40" y2="22" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <!-- 활성 연속 게이지 바 (105℃ -> 47px) -->
+    <rect x="8" y="34" width="32" height="47" rx="3" fill="url(#gradOilT34)"/>
+
+    <text x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">OIL T.</text>
+    <text x="198" y="72" fill="#FFFFFF" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">105<tspan dx="3" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2" letter-spacing="0">℃</tspan></text>
+  </g>
+
+  <!-- 3. OIL PRESS (상단 우측) -->
+  <g transform="translate(434, 4)">
+    <!-- 연속 바 그래프 (width=32) -->
+    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+    <!-- 고압 위험 구간 (6.5 bar 이상, y=5..19) -->
+    <rect x="8" y="5" width="32" height="14" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="19" x2="40" y2="19" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <!-- 저압 위험 구간 (1.2 bar 이하, y=70..81) -->
+    <rect x="8" y="70" width="32" height="11" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="70" x2="40" y2="70" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <!-- 활성 연속 게이지 바 (5.20 bar -> 49px) -->
+    <rect x="8" y="32" width="32" height="49" rx="3" fill="url(#gradOilP34)"/>
+
+    <text x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">OIL P.</text>
+    <text x="198" y="72" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">5.20<tspan dx="3" font-size="15" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2" letter-spacing="0">bar</tspan></text>
+  </g>
+
+  <!-- ======================================================== -->
+  <!-- ROW 2 (하단 2열 - 연비 & 연료 3총사: 순간연비/평균연비/연료량)   -->
+  <!-- ======================================================== -->
+
+  <!-- 4. INSTANT FUEL (하단 좌측) -->
+  <g transform="translate(8, 92)">
+    <text x="198" y="24" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end" letter-spacing="0.5">INST FUEL</text>
+    <text x="198" y="74" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">13.8<tspan dx="3" font-size="14" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2" letter-spacing="0">km/L</tspan></text>
+  </g>
+
+  <!-- 5. AVERAGE FUEL (하단 중앙) -->
+  <g transform="translate(221, 92)">
+    <text x="198" y="24" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end" letter-spacing="0.5">AVG FUEL</text>
+    <text x="198" y="74" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">11.4<tspan dx="3" font-size="14" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2" letter-spacing="0">km/L</tspan></text>
+  </g>
+
+  <!-- 6. FUEL LEVEL (하단 우측) [라벨 우측 정렬 + 100% 풀높이 2배 굵기(width=32) 10세그먼트 바] -->
+  <g transform="translate(434, 92)">
+    <text x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">FUEL</text>
+
+    <!-- 수직 100% 풀높이 2배 굵기 10세그먼트 바 (x=8..40, y=5..81) -->
+    <rect x="8" y="5"    width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="12.8" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="20.6" width="32" height="6" rx="2" fill="#FFFFFF"/>
+    <rect x="8" y="28.4" width="32" height="6" rx="2" fill="#FFFFFF"/>
+    <rect x="8" y="36.2" width="32" height="6" rx="2" fill="#FFFFFF"/>
+    <rect x="8" y="44.0" width="32" height="6" rx="2" fill="#FFFFFF"/>
+    <rect x="8" y="51.8" width="32" height="6" rx="2" fill="#FFFFFF"/>
+    <rect x="8" y="59.6" width="32" height="6" rx="2" fill="#FFFFFF"/>
+    <rect x="8" y="67.4" width="32" height="6" rx="2" fill="#FFFFFF"/>
+    <rect x="8" y="75.2" width="32" height="6" rx="2" fill="#FF5555"/>
+
+    <!-- Fuel Number + Unit (%) -->
+    <text x="198" y="72" fill="#FFFFFF" font-size="40" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">74<tspan dx="3" font-size="16" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2" letter-spacing="0">%</tspan></text>
+  </g>
+
+</svg>

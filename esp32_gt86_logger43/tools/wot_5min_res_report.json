@@ -1,0 +1,352 @@
+{
+  "duration_s": 301.5,
+  "sample_count": 30,
+  "saved_files": [
+    {
+      "t_s": 47.2,
+      "path": "/sdcard/wot/WOT_005_3G_7237rpm.csv",
+      "samples": 251
+    },
+    {
+      "t_s": 183.3,
+      "path": "/sdcard/wot/WOT_006_3G_7223rpm.csv",
+      "samples": 304
+    }
+  ],
+  "wifi_events": [
+    {
+      "t_s": 75.2,
+      "line": "I (85852) GT86_WIFI: Wi-Fi Web UI started: AP=GT86_LOGGER (192.168.4.1) + STA=211_403_2Ghz"
+    },
+    {
+      "t_s": 110.2,
+      "line": "I (120860) GT86_WIFI: Wi-Fi Web UI stopped & deinitialized (DRAM reclaimed, radio OFF)"
+    },
+    {
+      "t_s": 112.6,
+      "line": "I (123233) GT86_WIFI: Wi-Fi Web UI started: AP=GT86_LOGGER (192.168.4.1) + STA=211_403_2Ghz"
+    },
+    {
+      "t_s": 135.1,
+      "line": "I (145742) GT86_WIFI: Wi-Fi Web UI stopped & deinitialized (DRAM reclaimed, radio OFF)"
+    }
+  ],
+  "wot_stats": [
+    {
+      "t_s": 55.0,
+      "line": "WOT st=1 t=0.0s pk=7237rpm/167.6gps hz=20.8 logs=2 sd=1 file=WOT_005_3G_7237rpm.csv"
+    },
+    {
+      "t_s": 192.0,
+      "line": "WOT st=1 t=0.0s pk=7223rpm/167.3gps hz=21.0 logs=3 sd=1 file=WOT_006_3G_7223rpm.csv"
+    },
+    {
+      "t_s": 300.0,
+      "line": "WOT st=0 t=0.0s pk=7223rpm/167.3gps hz=21.1 logs=3 sd=1 file=WOT_006_3G_7223rpm.csv"
+    }
+  ],
+  "error_count": 0,
+  "errors": [],
+  "samples": [
+    {
+      "t_s": 3.4,
+      "phase": "1_BOOT_IDLE",
+      "dram_free": 65003,
+      "dram_min": 44972,
+      "psram_free": 4618408,
+      "mcu_c": 38.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 13.4,
+      "phase": "1_BOOT_IDLE",
+      "dram_free": 65043,
+      "dram_min": 44972,
+      "psram_free": 4618408,
+      "mcu_c": 38.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 23.4,
+      "phase": "1_BOOT_IDLE",
+      "dram_free": 64983,
+      "dram_min": 44972,
+      "psram_free": 4618408,
+      "mcu_c": 38.6,
+      "wot_st": 1,
+      "wifi": 0
+    },
+    {
+      "t_s": 33.4,
+      "phase": "2_WOT_PULL_1",
+      "dram_free": 64943,
+      "dram_min": 44972,
+      "psram_free": 4618408,
+      "mcu_c": 38.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 43.4,
+      "phase": "2_WOT_PULL_1",
+      "dram_free": 64827,
+      "dram_min": 44972,
+      "psram_free": 4618268,
+      "mcu_c": 39.6,
+      "wot_st": 2,
+      "wifi": 0
+    },
+    {
+      "t_s": 53.4,
+      "phase": "2_WOT_PULL_1",
+      "dram_free": 64399,
+      "dram_min": 44972,
+      "psram_free": 4618132,
+      "mcu_c": 38.6,
+      "wot_st": 1,
+      "wifi": 0
+    },
+    {
+      "t_s": 63.4,
+      "phase": "2_WOT_PULL_1",
+      "dram_free": 64335,
+      "dram_min": 44972,
+      "psram_free": 4617996,
+      "mcu_c": 38.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 73.5,
+      "phase": "2_WOT_PULL_1",
+      "dram_free": 64335,
+      "dram_min": 44972,
+      "psram_free": 4617996,
+      "mcu_c": 38.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 83.5,
+      "phase": "3_WIFI_ON",
+      "dram_free": 15495,
+      "dram_min": 15136,
+      "psram_free": 4572616,
+      "mcu_c": 43.6,
+      "wot_st": 0,
+      "wifi": 1
+    },
+    {
+      "t_s": 93.5,
+      "phase": "3_WIFI_ON",
+      "dram_free": 15407,
+      "dram_min": 14880,
+      "psram_free": 4572688,
+      "mcu_c": 43.6,
+      "wot_st": 0,
+      "wifi": 1
+    },
+    {
+      "t_s": 103.5,
+      "phase": "3_WIFI_ON",
+      "dram_free": 15391,
+      "dram_min": 14720,
+      "psram_free": 4572688,
+      "mcu_c": 44.6,
+      "wot_st": 0,
+      "wifi": 1
+    },
+    {
+      "t_s": 113.5,
+      "phase": "3_WIFI_ON",
+      "dram_free": 15403,
+      "dram_min": 13468,
+      "psram_free": 4572628,
+      "mcu_c": 44.6,
+      "wot_st": 1,
+      "wifi": 1
+    },
+    {
+      "t_s": 123.5,
+      "phase": "3_WIFI_ON",
+      "dram_free": 15395,
+      "dram_min": 13468,
+      "psram_free": 4572648,
+      "mcu_c": 45.6,
+      "wot_st": 1,
+      "wifi": 1
+    },
+    {
+      "t_s": 133.5,
+      "phase": "3_WIFI_ON",
+      "dram_free": 15411,
+      "dram_min": 13468,
+      "psram_free": 4572648,
+      "mcu_c": 45.6,
+      "wot_st": 1,
+      "wifi": 1
+    },
+    {
+      "t_s": 143.5,
+      "phase": "4_WIFI_OFF",
+      "dram_free": 54623,
+      "dram_min": 13432,
+      "psram_free": 4617816,
+      "mcu_c": 41.6,
+      "wot_st": 1,
+      "wifi": 0
+    },
+    {
+      "t_s": 153.6,
+      "phase": "4_WIFI_OFF",
+      "dram_free": 54623,
+      "dram_min": 13432,
+      "psram_free": 4617816,
+      "mcu_c": 41.6,
+      "wot_st": 1,
+      "wifi": 0
+    },
+    {
+      "t_s": 163.6,
+      "phase": "4_WIFI_OFF",
+      "dram_free": 54623,
+      "dram_min": 13432,
+      "psram_free": 4617816,
+      "mcu_c": 40.6,
+      "wot_st": 1,
+      "wifi": 0
+    },
+    {
+      "t_s": 173.6,
+      "phase": "5_WOT_PULL_2",
+      "dram_free": 54567,
+      "dram_min": 13432,
+      "psram_free": 4617816,
+      "mcu_c": 40.6,
+      "wot_st": 2,
+      "wifi": 0
+    },
+    {
+      "t_s": 183.6,
+      "phase": "5_WOT_PULL_2",
+      "dram_free": 54655,
+      "dram_min": 13432,
+      "psram_free": 4617816,
+      "mcu_c": 40.6,
+      "wot_st": 5,
+      "wifi": 0
+    },
+    {
+      "t_s": 193.6,
+      "phase": "5_WOT_PULL_2",
+      "dram_free": 54647,
+      "dram_min": 13432,
+      "psram_free": 4617816,
+      "mcu_c": 40.6,
+      "wot_st": 1,
+      "wifi": 0
+    },
+    {
+      "t_s": 203.6,
+      "phase": "5_WOT_PULL_2",
+      "dram_free": 54647,
+      "dram_min": 13432,
+      "psram_free": 4617840,
+      "mcu_c": 40.6,
+      "wot_st": 1,
+      "wifi": 0
+    },
+    {
+      "t_s": 213.6,
+      "phase": "6_STEADY_END",
+      "dram_free": 54647,
+      "dram_min": 13432,
+      "psram_free": 4617840,
+      "mcu_c": 40.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 223.6,
+      "phase": "6_STEADY_END",
+      "dram_free": 54631,
+      "dram_min": 13432,
+      "psram_free": 4617840,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 233.7,
+      "phase": "6_STEADY_END",
+      "dram_free": 54631,
+      "dram_min": 13432,
+      "psram_free": 4617864,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 243.7,
+      "phase": "6_STEADY_END",
+      "dram_free": 54631,
+      "dram_min": 13432,
+      "psram_free": 4617864,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 253.7,
+      "phase": "6_STEADY_END",
+      "dram_free": 54699,
+      "dram_min": 13432,
+      "psram_free": 4617792,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 263.7,
+      "phase": "6_STEADY_END",
+      "dram_free": 54699,
+      "dram_min": 13432,
+      "psram_free": 4617792,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 273.7,
+      "phase": "6_STEADY_END",
+      "dram_free": 54699,
+      "dram_min": 13432,
+      "psram_free": 4617792,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 283.7,
+      "phase": "6_STEADY_END",
+      "dram_free": 54699,
+      "dram_min": 13432,
+      "psram_free": 4617792,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    },
+    {
+      "t_s": 293.7,
+      "phase": "6_STEADY_END",
+      "dram_free": 54699,
+      "dram_min": 13432,
+      "psram_free": 4617792,
+      "mcu_c": 39.6,
+      "wot_st": 0,
+      "wifi": 0
+    }
+  ]
+}

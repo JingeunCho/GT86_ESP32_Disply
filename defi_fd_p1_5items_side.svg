@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 320" width="820" height="320" style="background:#000000; font-family:'Eurostile', 'Orbitron', 'Rajdhani', 'Segoe UI', -apple-system, sans-serif;">
+  
+  <rect width="820" height="320" fill="#000000"/>
+
+  <!-- ======================================================== -->
+  <!-- 1. LEFT ZONE (46% / 375px): 연비 2총사 (순간 & 평균 연비)    -->
+  <!-- ======================================================== -->
+
+  <!-- INSTANT FUEL (상단 초대형) -->
+  <g transform="translate(30, 25)">
+    <text x="0" y="24" fill="#A0AAB8" font-size="20" font-weight="900" letter-spacing="1.5">INST FUEL</text>
+    <text x="325" y="20" fill="#758296" font-size="16" font-weight="800" text-anchor="end">km/L</text>
+    <text x="325" y="105" fill="#FFFFFF" font-size="88" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">13.8</text>
+  </g>
+
+  <!-- AVG FUEL (하단 초대형) -->
+  <g transform="translate(30, 175)">
+    <text x="0" y="24" fill="#A0AAB8" font-size="20" font-weight="900" letter-spacing="1.5">AVG FUEL</text>
+    <text x="325" y="20" fill="#758296" font-size="16" font-weight="800" text-anchor="end">km/L</text>
+    <text x="325" y="105" fill="#FFFFFF" font-size="88" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">11.4</text>
+  </g>
+
+  <!-- Vertical Divider -->
+  <line x1="385" y1="20" x2="385" y2="300" stroke="#161A22" stroke-width="1.5"/>
+
+  <!-- ======================================================== -->
+  <!-- 2. RIGHT ZONE (54% / 435px): 엔진 3대 게이지 (수온/유온/유압) -->
+  <!-- ======================================================== -->
+
+  <!-- ROW 1 LEFT: WATER T. -->
+  <g transform="translate(415, 25)">
+    <text x="0" y="22" fill="#A0AAB8" font-size="18" font-weight="900" letter-spacing="1">WATER T.</text>
+    <text x="180" y="18" fill="#758296" font-size="15" font-weight="800" text-anchor="end">℃</text>
+    <text x="180" y="95" fill="#FFFFFF" font-size="70" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">92</text>
+  </g>
+
+  <!-- ROW 1 RIGHT: OIL T. -->
+  <g transform="translate(620, 25)">
+    <text x="0" y="22" fill="#A0AAB8" font-size="18" font-weight="900" letter-spacing="1">OIL T.</text>
+    <text x="165" y="18" fill="#758296" font-size="15" font-weight="800" text-anchor="end">℃</text>
+    <text x="165" y="95" fill="#FFFFFF" font-size="70" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">105</text>
+  </g>
+
+  <!-- ROW 2: OIL PRESS (하단 와이드 단독) -->
+  <g transform="translate(415, 175)">
+    <text x="0" y="24" fill="#A0AAB8" font-size="20" font-weight="900" letter-spacing="1.5">OIL PRESS</text>
+    <text x="370" y="20" fill="#758296" font-size="18" font-weight="800" text-anchor="end">bar</text>
+    <text x="370" y="105" fill="#FFFFFF" font-size="84" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">5.20</text>
+  </g>
+
+</svg>

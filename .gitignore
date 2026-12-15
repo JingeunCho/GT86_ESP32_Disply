@@ -1,0 +1,24 @@
+# ESP-IDF build & generated configs (Windows + Linux separated)
+esp32_gt86_logger43/build/
+esp32_gt86_logger43/build_linux/
+esp32_gt86_logger43/managed_components/
+esp32_gt86_logger43/sdkconfig
+esp32_gt86_logger43/sdkconfig.old
+esp32_gt86_logger43/sdkconfig.linux
+esp32_gt86_logger43/sdkconfig.linux.old
+
+# Build artifacts & logs
+*.bin
+*.elf
+*.map
+*.log
+esp32_gt86_logger43/boot_log.txt
+
+# Local preview server / IDE / OS / Python
+.nginx/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

@@ -1,0 +1,76 @@
+menu "Toyota 86 Logger Configuration"
+
+    choice GT86_HARDWARE_BOARD
+        prompt "Hardware Target Board"
+        default GT86_BOARD_WAVESHARE_43
+        help
+            Select the specific 4.3" 800x480 ESP32-S3 board model.
+
+        config GT86_BOARD_WAVESHARE_43
+            bool "Waveshare ESP32-S3-Touch-LCD-4.3B (Recommended, Onboard CAN)"
+            help
+                Waveshare 4.3B 800x480 IPS display with ESP32-S3-WROOM-1-N16R8,
+                built-in TJA1051 CAN transceiver on GPIO 15/16, GT911 touch, wide 7-36V input.
+
+        config GT86_BOARD_SUNTON_43
+            bool "Sunton ESP32-8048S043"
+            help
+                Sunton 4.3" 800x480 IPS display module with ESP32-S3-WROOM-1-N16R8/N8R8,
+                requires external 3.3V CAN transceiver wired to GPIO 20/19.
+
+        config GT86_BOARD_CUSTOM
+            bool "Custom Hardware Pinout"
+    endchoice
+
+    menu "CAN (TWAI) Interface"
+        config GT86_CAN_TX_GPIO
+            int "CAN TX GPIO Pin"
+            default 15
+            help
+                GPIO number for TWAI (CAN) Transceiver TX (CTX). Waveshare 4.3B = GPIO 15 (4.3 non-B = GPIO 20).
+
+        config GT86_CAN_RX_GPIO
+            int "CAN RX GPIO Pin"
+            default 16
+            help
+                GPIO number for TWAI (CAN) Transceiver RX (CRX). Waveshare 4.3B = GPIO 16 (4.3 non-B = GPIO 19).
+
+        config GT86_PRODUCTION_BUILD
+            bool "Production Build (Completely strip Demo/CAN Simulator)"
+            default n
+            help
+                Strips the internal CAN Bus Simulator task and demo mode code
+                for production vehicle firmware builds.
+
+        config GT86_CAN_SIMULATION_MODE
+            bool "Enable GT86 CAN Bus Simulator Task"
+            depends on !GT86_PRODUCTION_BUILD
+            default n
+            help
+                Enables internal FreeRTOS task generating realistic GT86 CAN traffic
+                for desk testing without a real vehicle connected.
+    endmenu
+
+    menu "Oil Pressure Sensor"
+        config GT86_OIL_PRESS_SOURCE_ADC
+            bool "Read Oil Pressure from Analog Sensor (ADC)"
+            default n
+            help
+                Read 0.5V~4.5V linear pressure sensor from analog GPIO pin.
+
+        config GT86_OIL_PRESS_ADC_GPIO
+            int "Oil Pressure ADC GPIO"
+            depends on GT86_OIL_PRESS_SOURCE_ADC
+            default 1
+            help
+                GPIO number for analog pressure sensor input.
+    endmenu
+
+    menu "Display & Backlight"
+        config GT86_LCD_BRIGHTNESS_DEFAULT
+            int "Default Backlight Brightness (%)"
+            range 0 100
+            default 100
+    endmenu
+
+endmenu

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 320" width="820" height="320" style="background:#000000; font-family:'Eurostile', 'Orbitron', 'Rajdhani', 'Segoe UI', -apple-system, sans-serif;">
+  
+  <!-- Solid Pure Black Background -->
+  <rect width="820" height="320" fill="#000000"/>
+
+  <!-- ======================================================== -->
+  <!-- 1. LEFT ZONE (45% / 370px): TACHO (RPM) & SPEED          -->
+  <!-- ======================================================== -->
+  
+  <!-- TOP: TACHO (RPM) -->
+  <g transform="translate(35, 25)">
+    <text x="0" y="24" fill="#FFFFFF" font-size="22" font-weight="900" letter-spacing="1.5">TACHO</text>
+    <text x="320" y="20" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end">RPM</text>
+    <text x="320" y="105" fill="#FFFFFF" font-size="88" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">800</text>
+  </g>
+
+  <!-- BOTTOM: SPEED (km/h) -->
+  <g transform="translate(35, 175)">
+    <text x="0" y="24" fill="#FFFFFF" font-size="22" font-weight="900" letter-spacing="1.5">SPEED</text>
+    <text x="320" y="20" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end">km/h</text>
+    <text x="320" y="105" fill="#FFFFFF" font-size="88" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">0</text>
+  </g>
+
+  <!-- Center Divider (Defi Style Subtle Line) -->
+  <line x1="390" y1="20" x2="390" y2="300" stroke="#161A22" stroke-width="1.5"/>
+
+  <!-- ======================================================== -->
+  <!-- 2. RIGHT ZONE (55% / 430px): 4 ENGINE PARAMETERS (2x2)    -->
+  <!-- ======================================================== -->
+
+  <!-- ROW 1 LEFT: WATER T. -->
+  <g transform="translate(420, 25)">
+    <text x="0" y="22" fill="#FFFFFF" font-size="18" font-weight="900" letter-spacing="1">WATER T.</text>
+    <text x="180" y="18" fill="#FFFFFF" font-size="15" font-weight="900" text-anchor="end">℃</text>
+    <text x="180" y="95" fill="#FFFFFF" font-size="68" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">61</text>
+  </g>
+
+  <!-- ROW 1 RIGHT: OIL T. -->
+  <g transform="translate(625, 25)">
+    <text x="0" y="22" fill="#FFFFFF" font-size="18" font-weight="900" letter-spacing="1">OIL T.</text>
+    <text x="160" y="18" fill="#FFFFFF" font-size="15" font-weight="900" text-anchor="end">℃</text>
+    <text x="160" y="95" fill="#FFFFFF" font-size="68" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">81</text>
+  </g>
+
+  <!-- ROW 2 LEFT: OIL P. -->
+  <g transform="translate(420, 175)">
+    <text x="0" y="22" fill="#FFFFFF" font-size="18" font-weight="900" letter-spacing="1">OIL P.</text>
+    <text x="180" y="18" fill="#FFFFFF" font-size="14" font-weight="900" text-anchor="end">bar</text>
+    <text x="180" y="95" fill="#FFFFFF" font-size="64" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">2.3</text>
+  </g>
+
+  <!-- ROW 2 RIGHT: FUEL LEVEL -->
+  <g transform="translate(625, 175)">
+    <text x="0" y="22" fill="#FFFFFF" font-size="18" font-weight="900" letter-spacing="1">FUEL</text>
+    <text x="160" y="18" fill="#FFFFFF" font-size="15" font-weight="900" text-anchor="end">%</text>
+    <text x="160" y="95" fill="#FFFFFF" font-size="68" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">74</text>
+  </g>
+
+</svg>

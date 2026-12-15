@@ -1,0 +1,5 @@
+dependencies:
+  lvgl/lvgl:
+    version: "^9.6.0"
+  idf:
+    version: ">=5.0"

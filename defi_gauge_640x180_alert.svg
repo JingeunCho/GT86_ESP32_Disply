@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 180" width="640" height="180" style="background:#000000; font-family:'Eurostile', 'Orbitron', 'Rajdhani', 'Segoe UI', -apple-system, sans-serif;">
+  <defs>
+    <!-- Water Temp Gradient (Yellow caution) -->
+    <linearGradient id="gradWaterAlert34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB800"/>
+      <stop offset="74%" stop-color="#FFB800"/>
+      <stop offset="74%" stop-color="#FF2244"/>
+      <stop offset="100%" stop-color="#FF2244"/>
+    </linearGradient>
+
+    <!-- Oil Temp Gradient (Overflow above 120C turns RED) -->
+    <linearGradient id="gradOilTAlert34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB800"/>
+      <stop offset="78%" stop-color="#FFB800"/>
+      <stop offset="78%" stop-color="#FF2244"/>
+      <stop offset="100%" stop-color="#FF2244"/>
+    </linearGradient>
+
+    <!-- Oil Press Gradient -->
+    <linearGradient id="gradOilPAlert34" x1="0" y1="81" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF2244"/>
+      <stop offset="15%" stop-color="#FF2244"/>
+      <stop offset="15%" stop-color="#FFFFFF"/>
+      <stop offset="82%" stop-color="#FFFFFF"/>
+      <stop offset="82%" stop-color="#FF2244"/>
+      <stop offset="100%" stop-color="#FF2244"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="180" fill="#000000"/>
+
+  <g transform="translate(280, 4)">
+    <rect x="0" y="0" width="80" height="12" rx="2" fill="#141822"/>
+    <text x="40" y="9" fill="#00E5FF" font-size="8" font-weight="900" text-anchor="middle" letter-spacing="1">PAGE 1</text>
+  </g>
+
+  <line x1="213" y1="6" x2="213" y2="174" stroke="#161A22" stroke-width="1.2"/>
+  <line x1="426" y1="6" x2="426" y2="174" stroke="#161A22" stroke-width="1.2"/>
+  <line x1="6" y1="90" x2="634" y2="90" stroke="#181F2B" stroke-width="1.2"/>
+
+  <!-- 1. WATER TEMP (Yellow Caution) -->
+  <g transform="translate(8, 4)">
+    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+    <rect x="8" y="5" width="32" height="20" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="25" x2="40" y2="25" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <rect x="8" y="31" width="32" height="50" rx="3" fill="url(#gradWaterAlert34)"/>
+
+    <text x="198" y="24" fill="#FFB800" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">WATER T.</text>
+    <text x="198" y="72" fill="#FFB800" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">99<tspan dx="3" font-size="16" font-weight="800" fill="#FFB800" font-family="'Segoe UI', sans-serif" dy="-2" letter-spacing="0">℃</tspan></text>
+  </g>
+
+  <!-- 2. OIL TEMP (Red Danger) -->
+  <g transform="translate(221, 4)">
+    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+    <rect x="8" y="5" width="32" height="17" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="22" x2="40" y2="22" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <!-- 124℃ -> 63px, overflows y=22 danger line into vivid red -->
+    <rect x="8" y="18" width="32" height="63" rx="3" fill="url(#gradOilTAlert34)"/>
+
+    <text x="198" y="24" fill="#FF2244" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">OIL T.</text>
+    <text x="198" y="72" fill="#FF2244" font-size="42" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">124<tspan dx="3" font-size="16" font-weight="800" fill="#FF2244" font-family="'Segoe UI', sans-serif" dy="-2" letter-spacing="0">℃</tspan></text>
+  </g>
+
+  <!-- 3. OIL PRESS (Normal White) -->
+  <g transform="translate(434, 4)">
+    <rect x="8" y="5" width="32" height="76" rx="3" fill="#10141D" stroke="#1C2331" stroke-width="1"/>
+    <rect x="8" y="5" width="32" height="14" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="19" x2="40" y2="19" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <rect x="8" y="70" width="32" height="11" rx="3" fill="#3D0C15" opacity="0.6"/>
+    <line x1="8" y1="70" x2="40" y2="70" stroke="#FF2244" stroke-width="1" stroke-dasharray="2,2"/>
+    <rect x="8" y="35" width="32" height="46" rx="3" fill="url(#gradOilPAlert34)"/>
+
+    <text x="198" y="24" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">OIL P.</text>
+    <text x="198" y="72" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">4.80<tspan dx="3" font-size="15" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2" letter-spacing="0">bar</tspan></text>
+  </g>
+
+  <!-- 4. INSTANT FUEL (Normal White) -->
+  <g transform="translate(8, 92)">
+    <text x="198" y="24" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end" letter-spacing="0.5">INST FUEL</text>
+    <text x="198" y="74" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">12.5<tspan dx="3" font-size="14" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2" letter-spacing="0">km/L</tspan></text>
+  </g>
+
+  <!-- 5. AVERAGE FUEL (Normal White) -->
+  <g transform="translate(221, 92)">
+    <text x="198" y="24" fill="#FFFFFF" font-size="16" font-weight="900" text-anchor="end" letter-spacing="0.5">AVG FUEL</text>
+    <text x="198" y="74" fill="#FFFFFF" font-size="38" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">11.4<tspan dx="3" font-size="14" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', sans-serif" dy="-2" letter-spacing="0">km/L</tspan></text>
+  </g>
+
+  <!-- 6. FUEL LEVEL (Red Danger) [2배 굵기 width=32] -->
+  <g transform="translate(434, 92)">
+    <text x="198" y="24" fill="#FF2244" font-size="17" font-weight="900" text-anchor="end" letter-spacing="0.5">FUEL</text>
+
+    <!-- 수직 100% 풀높이 2배 굵기 10세그먼트 바 (x=8..40, width=32) -->
+    <rect x="8" y="5"    width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="12.8" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="20.6" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="28.4" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="36.2" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="44.0" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="51.8" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="59.6" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="67.4" width="32" height="6" rx="2" fill="#141822"/>
+    <rect x="8" y="75.2" width="32" height="6" rx="2" fill="#FF2244"/>
+
+    <text x="198" y="72" fill="#FF2244" font-size="40" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-1">8<tspan dx="3" font-size="16" font-weight="800" fill="#FF2244" font-family="'Segoe UI', sans-serif" dy="-2" letter-spacing="0">%</tspan></text>
+  </g>
+
+</svg>

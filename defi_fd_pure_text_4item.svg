@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 320" width="820" height="320" style="background:#000000; font-family:'Eurostile', 'Orbitron', 'Rajdhani', 'Segoe UI', -apple-system, sans-serif;">
+  
+  <!-- Solid Defi Pure Black Background -->
+  <rect width="820" height="320" fill="#000000"/>
+
+  <!-- ======================================================== -->
+  <!-- DEFI ADVANCE FD DIGITAL TEXT MODE (NO BARS, PURE TYPE)   -->
+  <!-- ======================================================== -->
+
+  <!-- [구역 1: 좌측 상단 - WATER TEMP] (x: 40, y: 30) -->
+  <g transform="translate(40, 30)">
+    <!-- Label & Unit -->
+    <text x="0" y="24" fill="#FFFFFF" font-size="20" font-weight="900" letter-spacing="1.5">WATER T.</text>
+    <text x="320" y="20" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">℃</text>
+    
+    <!-- Big Digital Number (Defi Squarish Font) -->
+    <text x="320" y="105" fill="#FFFFFF" font-size="82" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">61</text>
+  </g>
+
+  <!-- [구역 2: 우측 상단 - OIL TEMP] (x: 450, y: 30) -->
+  <g transform="translate(450, 30)">
+    <text x="0" y="24" fill="#FFFFFF" font-size="20" font-weight="900" letter-spacing="1.5">OIL T.</text>
+    <text x="330" y="20" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">℃</text>
+    
+    <text x="330" y="105" fill="#FFFFFF" font-size="82" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">81</text>
+  </g>
+
+  <!-- 미세한 Defi 가이드 그리드 라인 (선택적 가독성) -->
+  <line x1="40" y1="155" x2="780" y2="155" stroke="#111111" stroke-width="1.5"/>
+  <line x1="410" y1="20" x2="410" y2="295" stroke="#111111" stroke-width="1.5"/>
+
+  <!-- [구역 3: 좌측 하단 - SPEED / 또는 FUEL] (x: 40, y: 175) -->
+  <g transform="translate(40, 175)">
+    <text x="0" y="24" fill="#FFFFFF" font-size="20" font-weight="900" letter-spacing="1.5">SPEED</text>
+    <text x="320" y="20" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">km/h</text>
+    
+    <text x="320" y="105" fill="#FFFFFF" font-size="82" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">0</text>
+  </g>
+
+  <!-- [구역 4: 우측 하단 - OIL PRESS] (x: 450, y: 175) -->
+  <g transform="translate(450, 175)">
+    <text x="0" y="24" fill="#FFFFFF" font-size="20" font-weight="900" letter-spacing="1.5">OIL P.</text>
+    <text x="330" y="20" fill="#FFFFFF" font-size="18" font-weight="900" text-anchor="end">bar</text>
+    
+    <text x="330" y="105" fill="#FFFFFF" font-size="82" font-weight="900" text-anchor="end" font-family="'Courier New', monospace" letter-spacing="-2">2.3</text>
+  </g>
+
+</svg>

@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 272" width="480" height="272" style="background:#000000; font-family:'Segoe UI', -apple-system, sans-serif;">
+  <defs>
+    <pattern id="dot-480-fill" width="6" height="18" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="4" height="18" fill="#FFFFFF" rx="0.8"/>
+      <rect x="4" y="0" width="2" height="18" fill="#000000"/>
+    </pattern>
+
+    <pattern id="dot-480-bg" width="6" height="18" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="4" height="18" fill="#131720" rx="0.8"/>
+      <rect x="4" y="0" width="2" height="18" fill="#000000"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer Frame (마진 최소화) -->
+  <rect x="1" y="1" width="478" height="270" rx="5" fill="#050608" stroke="#1C222E" stroke-width="1.5"/>
+
+  <!-- LEFT ZONE (60% / 폭 284px): 라벨 & 단위 확대 -->
+  <rect x="3" y="3" width="284" height="266" rx="5" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+
+  <!-- ROW 1: WATER (height 88px) -->
+  <g transform="translate(14, 3)">
+    <g transform="translate(0, 14)">
+      <!-- Label 24px, 수치 + 단위 일체형 한줄 배치 -->
+      <text x="0" y="19" fill="#FFFFFF" font-size="24" font-weight="900">WATER</text>
+      <text x="260" y="21" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">92<tspan dx="4" letter-spacing="0" font-size="18" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2">℃</tspan></text>
+
+      <rect x="0" y="28" width="260" height="18" rx="3" fill="url(#dot-480-bg)"/>
+      <rect x="0" y="28" width="169" height="18" rx="3" fill="url(#dot-480-fill)"/>
+      <line x1="182" y1="23" x2="182" y2="50" stroke="#FF0044" stroke-width="2.5"/>
+      <text x="188" y="25" fill="#FF0044" font-size="10" font-weight="900">PK 96</text>
+    </g>
+  </g>
+  <line x1="14" y1="91" x2="274" y2="91" stroke="#151922" stroke-width="1" stroke-dasharray="3 2"/>
+
+  <!-- ROW 2: OIL TEMP -->
+  <g transform="translate(14, 92)">
+    <g transform="translate(0, 14)">
+      <text x="0" y="19" fill="#FFFFFF" font-size="24" font-weight="900">OIL TEMP</text>
+      <text x="260" y="21" fill="#FFFFFF" font-size="32" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">105<tspan dx="4" letter-spacing="0" font-size="18" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2">℃</tspan></text>
+
+      <rect x="0" y="28" width="260" height="18" rx="3" fill="url(#dot-480-bg)"/>
+      <rect x="0" y="28" width="143" height="18" rx="3" fill="url(#dot-480-fill)"/>
+      <line x1="177" y1="23" x2="177" y2="50" stroke="#FF0044" stroke-width="2.5"/>
+      <text x="183" y="25" fill="#FF0044" font-size="10" font-weight="900">PK 118</text>
+    </g>
+  </g>
+  <line x1="14" y1="180" x2="274" y2="180" stroke="#151922" stroke-width="1" stroke-dasharray="3 2"/>
+
+  <!-- ROW 3: OIL PRESS -->
+  <g transform="translate(14, 181)">
+    <g transform="translate(0, 14)">
+      <text x="0" y="19" fill="#FFFFFF" font-size="22" font-weight="900">OIL PRESS</text>
+      <text x="260" y="21" fill="#FFFFFF" font-size="30" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">5.20<tspan dx="4" letter-spacing="0" font-size="17" font-weight="800" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, sans-serif" dy="-2">bar</tspan></text>
+
+      <rect x="0" y="28" width="260" height="18" rx="3" fill="url(#dot-480-bg)"/>
+      <rect x="0" y="28" width="135" height="18" rx="3" fill="url(#dot-480-fill)"/>
+      <line x1="47" y1="23" x2="47" y2="50" stroke="#FFCC00" stroke-width="2.5"/>
+      <text x="52" y="25" fill="#FFCC00" font-size="10" font-weight="900">MIN 1.8</text>
+    </g>
+  </g>
+
+  <!-- RIGHT ZONE (40% / 폭 188px) -->
+  <g transform="translate(289, 3)">
+    <rect x="0" y="0" width="188" height="266" rx="5" fill="#0A0D13" stroke="#1A202C" stroke-width="1.2"/>
+
+    <!-- Tabs (Top) -->
+    <g transform="translate(12, 10)">
+      <rect x="0" y="0" width="62" height="22" rx="3" fill="#FFFFFF"/>
+      <text x="31" y="16" fill="#000000" font-size="13" font-weight="900" text-anchor="middle">TRIP A</text>
+      
+      <rect x="68" y="0" width="62" height="22" rx="3" fill="#131720" stroke="#252D3D" stroke-width="1"/>
+      <text x="99" y="16" fill="#66758C" font-size="13" font-weight="800" text-anchor="middle">TRIP B</text>
+      
+      <text x="166" y="15" fill="#4A5668" font-size="10" font-weight="700" text-anchor="end">RST</text>
+    </g>
+
+    <!-- Trip Dist: Label 13px -> 18px, Unit 11px -> 15px -->
+    <g transform="translate(12, 44)">
+      <text x="0" y="18" fill="#FFFFFF" font-size="18" font-weight="900">DIST</text>
+      <text x="166" y="19" fill="#FFFFFF" font-size="24" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">142.8<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">km</tspan></text>
+    </g>
+
+    <line x1="12" y1="78" x2="176" y2="78" stroke="#151922" stroke-width="1"/>
+
+    <!-- Avg Fuel: Label 13px -> 18px, Unit 11px -> 15px -->
+    <g transform="translate(12, 88)">
+      <text x="0" y="17" fill="#FFFFFF" font-size="18" font-weight="900">AVG</text>
+      <text x="166" y="18" fill="#FFFFFF" font-size="24" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">11.4<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">k/L</tspan></text>
+      <rect x="0" y="26" width="166" height="8" rx="2" fill="url(#dot-480-bg)"/>
+      <rect x="0" y="26" width="95" height="8" rx="2" fill="url(#dot-480-fill)"/>
+    </g>
+
+    <line x1="12" y1="134" x2="176" y2="134" stroke="#151922" stroke-width="1"/>
+
+    <!-- Inst Fuel: Label 13px -> 18px, Unit 11px -> 15px -->
+    <g transform="translate(12, 144)">
+      <text x="0" y="17" fill="#FFFFFF" font-size="18" font-weight="900">INST</text>
+      <text x="166" y="18" fill="#FFFFFF" font-size="24" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">13.8<tspan dx="4" letter-spacing="0" font-size="15" font-weight="800" fill="#FFFFFF">k/L</tspan></text>
+      <rect x="0" y="26" width="166" height="9" rx="2" fill="url(#dot-480-bg)"/>
+      <rect x="0" y="26" width="115" height="9" rx="2" fill="url(#dot-480-fill)"/>
+    </g>
+
+    <line x1="12" y1="192" x2="176" y2="192" stroke="#151922" stroke-width="1"/>
+
+    <!-- Fuel & Volt: Label 13px -> 16px -->
+    <g transform="translate(12, 204)">
+      <!-- Fuel -->
+      <text x="0" y="18" fill="#FFFFFF" font-size="16" font-weight="900">FUEL</text>
+      <text x="74" y="19" fill="#FFFFFF" font-size="21" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">74<tspan font-size="15" font-weight="800" fill="#FFFFFF">%</tspan></text>
+      <rect x="0" y="27" width="74" height="8" rx="2" fill="url(#dot-480-bg)"/>
+      <rect x="0" y="27" width="55" height="8" rx="2" fill="url(#dot-480-fill)"/>
+
+      <!-- Volt -->
+      <text x="90" y="18" fill="#FFFFFF" font-size="16" font-weight="900">VOLT</text>
+      <text x="166" y="19" fill="#FFFFFF" font-size="21" font-weight="900" text-anchor="end" font-family="'Courier New', monospace">14.2<tspan font-size="15" font-weight="800" fill="#FFFFFF">V</tspan></text>
+      <rect x="90" y="27" width="76" height="8" rx="2" fill="url(#dot-480-bg)"/>
+      <rect x="90" y="27" width="53" height="8" rx="2" fill="url(#dot-480-fill)"/>
+    </g>
+  </g>
+
+</svg>

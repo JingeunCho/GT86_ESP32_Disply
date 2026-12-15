@@ -1,0 +1,26 @@
+menu "GT86 Display Panel Configuration"
+
+    choice GT86_DISPLAY_TYPE
+        prompt "Select Display Panel Type"
+        default GT86_DISPLAY_43_800X480
+        help
+            Select the target LCD resolution and UI layout.
+
+        config GT86_DISPLAY_43_800X480
+            bool "4.3-inch 800x480 RGB LCD"
+            help
+                Standard 4.3" 800x480 RGB IPS panel with full Defi Tileview UI
+                and Settings Control Center.
+
+        config GT86_DISPLAY_43_480X272
+            bool "4.3-inch 480x272 RGB LCD"
+            help
+                Compact 4.3" 480x272 RGB panel using scaled 4.3" Defi Tileview UI.
+
+        config GT86_DISPLAY_3W_820X320
+            bool "3.16-inch Wide 820x320 Bar LCD"
+            help
+                3.16" ultra-wide 820x320 bar display using the 3x2 grid Defi UI.
+    endchoice
+
+endmenu
