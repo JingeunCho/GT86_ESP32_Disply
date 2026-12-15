@@ -1416,7 +1416,8 @@ static bool ssm_knock_on_rx(const uint8_t *data, uint8_t dlc) {
                         s_telemetry.fbkc_deg   = val;
                         s_telemetry.fbkc_valid = true;
                     } else if (s_ssm_req_kind == 2 && val >= 0.0f && val <= 1.5f) {
-                        s_telemetry.iam = val;
+                        s_telemetry.iam       = val;
+                        s_telemetry.iam_valid = true;
                     }
                     xSemaphoreGive(s_telemetry_mutex);
                 }
@@ -1944,7 +1945,8 @@ esp_err_t gt86_can_init(const gt86_can_config_t *config) {
     memset(&s_telemetry, 0, sizeof(s_telemetry));
     s_telemetry.oil_press_bar     = -1.0f;
     s_telemetry.oil_press_min_bar = 9.99f;
-    s_telemetry.iam               = 1.0f;
+    s_telemetry.iam               = 0.0f;
+    s_telemetry.iam_valid         = false;
     s_last_hw_rx_ms               = 0;
     s_last_obd_resp_ms            = 0;
     s_obd_wr_pid                  = 0;
@@ -2241,7 +2243,8 @@ void gt86_can_clear_obd_telemetry(void) {
         s_telemetry.ign_adv_deg    = 0.0f;
         s_telemetry.stft_pct       = 0.0f;
         s_telemetry.ltft_pct       = 0.0f;
-        s_telemetry.iam            = 1.0f;
+        s_telemetry.iam            = 0.0f;
+        s_telemetry.iam_valid      = false;
         s_telemetry.vvt_int_r_deg  = 0.0f;
         s_telemetry.vvt_int_l_deg  = 0.0f;
         s_telemetry.vvt_exh_r_deg  = 0.0f;
@@ -2300,6 +2303,8 @@ void gt86_can_reset_live_telemetry(void) {
         s_telemetry.flkc_deg           = 0.0f;
         s_telemetry.fbkc_valid         = false;
         s_telemetry.fbkc_deg           = 0.0f;
+        s_telemetry.iam_valid          = false;
+        s_telemetry.iam                = 0.0f;
         evaluate_warnings_internal(&s_telemetry, &s_config.thresholds);
         xSemaphoreGive(s_telemetry_mutex);
     }

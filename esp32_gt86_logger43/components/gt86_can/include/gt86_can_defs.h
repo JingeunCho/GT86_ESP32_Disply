@@ -339,6 +339,7 @@ typedef struct {
     float stft_pct;              /*!< Short Term Fuel Trim (%) via OBD-II PID 0x06 */
     float ltft_pct;              /*!< Long Term Fuel Trim (%) via OBD-II PID 0x07 */
     float iam;                   /*!< Ignition Advance Multiplier (0..1) via SSM 0xFFF8119C */
+    bool  iam_valid;             /*!< True once IAM SSM response is received */
     float vvt_int_r_deg;         /*!< Intake VVT Advance Right (deg) via SSM 0x000038 */
     float vvt_int_l_deg;         /*!< Intake VVT Advance Left (deg) via SSM 0x000039 */
     float vvt_exh_r_deg;         /*!< Exhaust VVT Retard Right (deg) via SSM 0x000118 */

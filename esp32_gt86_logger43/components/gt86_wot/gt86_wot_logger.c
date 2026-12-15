@@ -581,7 +581,7 @@ void gt86_wot_feed_sample(const gt86_telemetry_t *t)
         .r_afr           = t->r_afr,
         .stft_pct        = t->stft_pct,
         .ltft_pct        = t->ltft_pct,
-        .iam             = (t->iam > 0.01f) ? t->iam : 1.0f,
+        .iam             = t->iam_valid ? t->iam : 0.0f,
         .flkc_deg        = t->flkc_deg,
         .c_afr           = t->c_afr,
         .maf_gps         = t->maf_gps,
