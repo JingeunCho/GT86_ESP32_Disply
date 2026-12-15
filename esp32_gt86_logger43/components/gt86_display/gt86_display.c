@@ -757,17 +757,11 @@ static bool s_headlight_ui_toggling = false;
 
 static void on_display_brightness_changed(uint8_t brightness_pct, bool is_night)
 {
-    bool current_night = gt86_settings_is_night_mode();
-    if (is_night) {
-        gt86_settings_set_night_brightness(brightness_pct);
-    } else {
-        gt86_settings_set_day_brightness(brightness_pct);
-    }
-    /* Preview either Day or Night slider immediately in Settings;
-     * returning to the Gauges tile restores the active headlight mode brightness. */
-    if (is_night != current_night) {
-        gt86_display_set_backlight_fade(brightness_pct, 300);
-    }
+    (void)is_night;
+    /* Unified single brightness: keep day & night NVS values synced so backlight is always consistent */
+    gt86_settings_set_day_brightness(brightness_pct);
+    gt86_settings_set_night_brightness(brightness_pct);
+    gt86_display_set_backlight_fade(brightness_pct, 200);
 }
 
 static void on_display_headlights_toggled(bool headlights_on)

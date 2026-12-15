@@ -501,10 +501,9 @@ static lv_obj_t *s_dot_mode_badge = NULL;
 static lv_obj_t *s_lbl_mode_badge = NULL;
 static lv_obj_t *s_lbl_mcu_temp = NULL;
 
-/* Block 1 (Left Top): Screen Brightness */
+/* Block 1 (Left Top): Screen Brightness (Unified Single Control) */
 static lv_obj_t *s_card1 = NULL;
 static lv_obj_t *s_lbl_day_val = NULL;
-static lv_obj_t *s_lbl_night_val = NULL;
 
 /* Block 2 (Left Bottom): System / Connection (Live CAN Diagnostics + USB Disk Mode) */
 static lv_obj_t *s_card_sys = NULL;
@@ -669,7 +668,6 @@ static gt86_ui_point_t s_rdiv2[2];
 static gt86_ui_point_t s_rdiv3[2];
 static gt86_ui_point_t s_rdiv4[2];
 static gt86_ui_point_t s_c1_div1[2];
-static gt86_ui_point_t s_c1_div2[2];
 static gt86_ui_point_t s_c_sys_div[2];
 static gt86_ui_point_t s_c4_div1[2];
 static gt86_ui_point_t s_c4_div2[2];
@@ -1317,16 +1315,7 @@ static void update_day_brightness_label(uint8_t val)
     char buf[16];
     snprintf(buf, sizeof(buf), "%d%%", (int)val);
     lv_label_set_text(s_lbl_day_val, buf);
-    if (!s_settings.headlights_on) update_mode_badge();
-}
-
-static void update_night_brightness_label(uint8_t val)
-{
-    if (!s_lbl_night_val) return;
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%d%%", (int)val);
-    lv_label_set_text(s_lbl_night_val, buf);
-    if (s_settings.headlights_on) update_mode_badge();
+    update_mode_badge();
 }
 
 static void update_comm_mode_ui(void)
@@ -1436,20 +1425,13 @@ static void brightness_cycle_btn_event_cb(lv_event_t *e)
 {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
 
-    bool is_night = ((int)(intptr_t)lv_event_get_user_data(e)) != 0;
-    uint8_t cur = is_night ? s_settings.night_brightness : s_settings.day_brightness;
-    uint8_t next = next_brightness_pct(cur);
-
-    if (is_night) {
-        s_settings.night_brightness = next;
-        update_night_brightness_label(s_settings.night_brightness);
-    } else {
-        s_settings.day_brightness = next;
-        update_day_brightness_label(s_settings.day_brightness);
-    }
+    uint8_t next = next_brightness_pct(s_settings.day_brightness);
+    s_settings.day_brightness   = next;
+    s_settings.night_brightness = next;
+    update_day_brightness_label(next);
 
     if (s_callbacks.on_brightness_changed) {
-        s_callbacks.on_brightness_changed(next, is_night);
+        s_callbacks.on_brightness_changed(next, false);
     }
 }
 
@@ -2728,7 +2710,6 @@ void gt86_ui_43_init(lv_obj_t *parent)
 
     s_card1 = NULL;
     s_lbl_day_val = NULL;
-    s_lbl_night_val = NULL;
 
     s_card_sys = NULL;
     s_lbl_can_diag_rx = NULL;
@@ -3363,49 +3344,26 @@ void gt86_ui_43_init(lv_obj_t *parent)
     lv_line_set_points(c1_l1, s_c1_div1, 2);
     lv_obj_set_style_line_color(c1_l1, COLOR_DIVIDER, 0);
 
-    /* 주간 밝기 (25 -> 50 -> 75 -> 100% 순회 버튼) */
-    lv_obj_t *lbl_day = lv_label_create(s_card1);
-    lv_label_set_text(lbl_day, "주간 밝기");
-    lv_obj_set_pos(lbl_day, UI_SCALE_X(16), UI_SCALE_Y(56));
-    lv_obj_set_style_text_font(lbl_day, FONT_KOR_14, 0);
-    lv_obj_set_style_text_color(lbl_day, COLOR_WARN_NORMAL, 0);
-
+    /* 통합 화면 밝기 (25 -> 50 -> 75 -> 100% 순회 버튼) */
     lv_obj_t *btn_day_cycle = lv_button_create(s_card1);
-    lv_obj_set_pos(btn_day_cycle, UI_SCALE_X(16), UI_SCALE_Y(86));
-    lv_obj_set_size(btn_day_cycle, UI_SCALE_X(248), UI_SCALE_Y(48));
+    lv_obj_set_pos(btn_day_cycle, UI_SCALE_X(16), UI_SCALE_Y(102));
+    lv_obj_set_size(btn_day_cycle, UI_SCALE_X(248), UI_SCALE_Y(68));
     lv_obj_add_style(btn_day_cycle, &s_style_action_btn, 0);
-    lv_obj_add_event_cb(btn_day_cycle, brightness_cycle_btn_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)0);
+    lv_obj_add_event_cb(btn_day_cycle, brightness_cycle_btn_event_cb, LV_EVENT_CLICKED, NULL);
 
     s_lbl_day_val = lv_label_create(btn_day_cycle);
     lv_obj_center(s_lbl_day_val);
-    lv_obj_set_style_text_font(s_lbl_day_val, FONT_VAL_24, 0);
+    lv_obj_set_style_text_font(s_lbl_day_val, FONT_VAL_32, 0);
     lv_obj_set_style_text_color(s_lbl_day_val, COLOR_WARN_CAUTION, 0);
     update_day_brightness_label(s_settings.day_brightness);
 
-    s_c1_div2[0].x = UI_SCALE_X(16);  s_c1_div2[0].y = UI_SCALE_Y(156);
-    s_c1_div2[1].x = UI_SCALE_X(264); s_c1_div2[1].y = UI_SCALE_Y(156);
-    lv_obj_t *c1_l2 = lv_line_create(s_card1);
-    lv_line_set_points(c1_l2, s_c1_div2, 2);
-    lv_obj_set_style_line_color(c1_l2, COLOR_DIVIDER, 0);
-
-    /* 야간 밝기 (25 -> 50 -> 75 -> 100% 순회 버튼) */
-    lv_obj_t *lbl_night = lv_label_create(s_card1);
-    lv_label_set_text(lbl_night, "야간 밝기");
-    lv_obj_set_pos(lbl_night, UI_SCALE_X(16), UI_SCALE_Y(172));
-    lv_obj_set_style_text_font(lbl_night, FONT_KOR_14, 0);
-    lv_obj_set_style_text_color(lbl_night, COLOR_WARN_NORMAL, 0);
-
-    lv_obj_t *btn_night_cycle = lv_button_create(s_card1);
-    lv_obj_set_pos(btn_night_cycle, UI_SCALE_X(16), UI_SCALE_Y(202));
-    lv_obj_set_size(btn_night_cycle, UI_SCALE_X(248), UI_SCALE_Y(48));
-    lv_obj_add_style(btn_night_cycle, &s_style_action_btn, 0);
-    lv_obj_add_event_cb(btn_night_cycle, brightness_cycle_btn_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-
-    s_lbl_night_val = lv_label_create(btn_night_cycle);
-    lv_obj_center(s_lbl_night_val);
-    lv_obj_set_style_text_font(s_lbl_night_val, FONT_VAL_24, 0);
-    lv_obj_set_style_text_color(s_lbl_night_val, COLOR_ACCENT_CYAN, 0);
-    update_night_brightness_label(s_settings.night_brightness);
+    lv_obj_t *lbl_bright_hint = lv_label_create(s_card1);
+    lv_label_set_text(lbl_bright_hint, "25 / 50 / 75 / 100%");
+    lv_obj_set_pos(lbl_bright_hint, UI_SCALE_X(16), UI_SCALE_Y(188));
+    lv_obj_set_width(lbl_bright_hint, UI_SCALE_X(248));
+    lv_obj_set_style_text_align(lbl_bright_hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(lbl_bright_hint, FONT_MINI_14, 0);
+    lv_obj_set_style_text_color(lbl_bright_hint, lv_color_hex(0x8B949E), 0);
 
     /* ------------------------------------------------------------------------
      * Left Bottom (x: 0, y: 334, w: 280, h: 146): 시스템 / 연결 + USB 디스크 모드
@@ -7045,7 +7003,7 @@ void gt86_ui_43_set_settings(const gt86_ui_settings_t *settings)
     if (!settings) return;
     s_settings = *settings;
     s_settings.day_brightness   = snap_brightness_pct(s_settings.day_brightness);
-    s_settings.night_brightness = snap_brightness_pct(s_settings.night_brightness);
+    s_settings.night_brightness = s_settings.day_brightness;
     if (s_settings.trip_auto_reset > 2U) s_settings.trip_auto_reset = 2U;
     if (s_settings.car_model > 1U) s_settings.car_model = 0U;
     if (s_settings.wifi_en && s_settings.ble_streaming_en) {
@@ -7053,7 +7011,6 @@ void gt86_ui_43_set_settings(const gt86_ui_settings_t *settings)
     }
 
     update_day_brightness_label(s_settings.day_brightness);
-    update_night_brightness_label(s_settings.night_brightness);
     update_trip_auto_reset_btn();
     update_car_model_ui();
     update_wifi_auto_off_ui();
