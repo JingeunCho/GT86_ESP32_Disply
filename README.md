@@ -65,9 +65,9 @@ ESP-IDF `v5.5.6` / LVGL `9.6` 기반 **Toyota 86 (ZN6/ZC6) & GR86 (ZN8/ZD8) 전�
 - **자동 트리거 & 무중단 PSRAM 버퍼링**:
   - 조건: `TPS >= 85% && RPM >= 3000 && Speed >= 30 km/h` (수동 녹화 토글도 지원)
   - PSRAM 2초 프리트리거 링버퍼(50행) + 3,000행 더블버퍼 O(1) 포인터 스왑, `TPS < 50%` 이후 `+3.0s` 테일 기록 후 백그라운드 저장
-- **OFTv2 / `datazap.me` / Virtual Dyno 호환 24채널 CSV**:
-  - 3라인 헤더 (`Procede Data Log` / `OpenFlash Data File 1` / `24`)
-  - 컬럼: `Time[s]`, `Engine Speed`, `Throttle`, `MAF Voltage`, `Engine Load` (`MAF*60/RPM` g/rev), `Knock Corr.`, `Intake Air T`, `Ignition adv`, `AFR`, `ST Fuel Trim`, `LT Fuel Trim`, `Adv Multiplier` (IAM), `FLKC`, `Command AFR`, `MAF`, `FBKC`, `Oil Temp`, `Coolant Temp`, `Vehicle Speed`, `Gear`, `Accel Pedal`, `VVT Int R/L`, `VVT Exh R/L`
+- **OFTv2 / `datazap.me` / Virtual Dyno 호환 27채널 CSV**:
+  - 3라인 헤더 (`Procede Data Log` / `OpenFlash Data File 1` / `27`)
+  - 컬럼: `Time[s]`, `Engine Speed`, `Throttle`, `MAF Voltage`, `Engine Load` (`MAF*60/RPM` g/rev), `Knock Corr.`, `Intake Air T`, `Ignition adv`, `AFR`, `ST Fuel Trim`, `LT Fuel Trim`, `Adv Multiplier` (IAM), `FLKC`, `Command AFR`, `MAF`, `FBKC`, `Oil Temp`, `Coolant Temp`, `Vehicle Speed`, `Gear`, `Accel Pedal`, `VVT Int R/L`, `VVT Exh R/L`, `Intake Air T (F)`, `Oil Temp (F)`, `Coolant Temp (F)`
 - **On-Demand Wi-Fi Web UI & USB 디스크 모드**:
   - SoftAP (`GT86_LOGGER` / `86868686`, `http://192.168.4.1`) 및 NVS 저장 STA 자동 재연결
   - 모바일 다크모드 웹에서 CSV 다운로드, 파일명 변경, 삭제, 브라우저 시계 자동 동기화, Wi-Fi STA 설정 지원

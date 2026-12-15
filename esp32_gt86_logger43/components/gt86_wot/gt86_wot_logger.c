@@ -287,23 +287,28 @@ static void wot_saver_task(void *arg)
                 if (s_csv_iobuf != NULL) {
                     setvbuf(fp, s_csv_iobuf, _IOFBF, WOT_CSV_IOBUF_SIZE);
                 }
-                /* OFTv2 / datazap.me / Virtual Dyno compatible 3-line header (24 data channels) */
+                /* OFTv2 / datazap.me / Virtual Dyno compatible 3-line header (27 data channels: C + F temps) */
                 fprintf(fp, "Procede Data Log\r\n");
                 fprintf(fp, "OpenFlash Data File 1\r\n");
-                fprintf(fp, "24\r\n");
+                fprintf(fp, "27\r\n");
                 fprintf(fp,
                         "Time[s],Engine Speed,Throttle,MAF Voltage,Engine Load,Knock Corr.,"
                         "Intake Air T,Ignition adv,AFR,ST Fuel Trim,LT Fuel Trim,Adv Multiplier,"
                         "FLKC,Command AFR,MAF,FBKC,Oil Temp,Coolant Temp,Vehicle Speed,Gear,"
-                        "Accel Pedal,VVT Int R,VVT Int L,VVT Exh R,VVT Exh L\r\n");
+                        "Accel Pedal,VVT Int R,VVT Int L,VVT Exh R,VVT Exh L,"
+                        "Intake Air T (F),Oil Temp (F),Coolant Temp (F)\r\n");
 
                 int64_t t0 = save_ptr[0].ts_us;
                 for (uint32_t i = 0; i < count; i++) {
                     const wot_sample_t *s = &save_ptr[i];
                     float t_s = (float)(s->ts_us - t0) * 1e-6f;
+                    float iat_f   = s->intake_temp_c * 1.8f + 32.0f;
+                    float oil_f   = s->oil_temp_c    * 1.8f + 32.0f;
+                    float water_f = s->water_temp_c  * 1.8f + 32.0f;
                     if (fprintf(fp,
                             "%.2f,%u,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,"
-                            "%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%.1f,%.1f,%.1f,%.1f,%.1f\r\n",
+                            "%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%.1f,%.1f,%.1f,%.1f,%.1f,"
+                            "%.1f,%.1f,%.1f\r\n",
                             t_s,
                             (unsigned)s->rpm,
                             s->throttle_pct,
@@ -328,7 +333,10 @@ static void wot_saver_task(void *arg)
                             s->vvt_int_r_deg,
                             s->vvt_int_l_deg,
                             s->vvt_exh_r_deg,
-                            s->vvt_exh_l_deg) < 0) {
+                            s->vvt_exh_l_deg,
+                            iat_f,
+                            oil_f,
+                            water_f) < 0) {
                         break;
                     }
                     if ((i & 63U) == 63U) {
