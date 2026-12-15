@@ -217,6 +217,7 @@ void gt86_display_set_dtc_status(const char *text, uint8_t count, bool is_error)
 void gt86_display_set_dtc_list(const gt86_ui_dtc_list_t *list);
 void gt86_display_set_wot_log_list(const gt86_ui_wot_log_list_t *list);
 void gt86_display_set_fan_status(const char *status_text);
+void gt86_display_set_usb_disk_state(bool active, const char *status_text);
 
 #ifdef __cplusplus
 }

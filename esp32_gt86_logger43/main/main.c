@@ -425,16 +425,33 @@ static int hex_nibble(char c)
     return -1;
 }
 
+static volatile bool s_usb_jtag_pause_req = false;
+static volatile bool s_usb_jtag_paused    = false;
+
+static void on_usb_msc_prepare(bool entering_msc)
+{
+    if (entering_msc) {
+        __atomic_store_n(&s_usb_jtag_pause_req, true, __ATOMIC_RELEASE);
+        for (int i = 0; i < 40; i++) {
+            if (__atomic_load_n(&s_usb_jtag_paused, __ATOMIC_ACQUIRE)) {
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+    } else {
+        __atomic_store_n(&s_usb_jtag_pause_req, false, __ATOMIC_RELEASE);
+    }
+}
+
 static void gt86_usb_can_rx_task(void *arg)
 {
     (void)arg;
     usb_serial_jtag_driver_config_t usb_cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     usb_cfg.rx_buffer_size = 512;
     usb_cfg.tx_buffer_size = 512;
-    if (usb_serial_jtag_driver_install(&usb_cfg) != ESP_OK) {
+    bool jtag_installed = (usb_serial_jtag_driver_install(&usb_cfg) == ESP_OK);
+    if (!jtag_installed) {
         ESP_LOGW(TAG, "USB-Serial/JTAG RX driver already installed or unavailable");
-        vTaskDelete(NULL);
-        return;
     }
 
     ESP_LOGI(TAG, "USB PC CAN Injector & ELM327 Emulator active on USB-Serial/JTAG");
@@ -450,7 +467,26 @@ static void gt86_usb_can_rx_task(void *arg)
     uint8_t rx_buf[64];
 
     while (1) {
-        int n = usb_serial_jtag_read_bytes(rx_buf, sizeof(rx_buf), pdMS_TO_TICKS(500));
+        if (__atomic_load_n(&s_usb_jtag_pause_req, __ATOMIC_ACQUIRE)) {
+            if (jtag_installed) {
+                (void)usb_serial_jtag_driver_uninstall();
+                jtag_installed = false;
+            }
+            __atomic_store_n(&s_usb_jtag_paused, true, __ATOMIC_RELEASE);
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
+        }
+        if (__atomic_load_n(&s_usb_jtag_paused, __ATOMIC_ACQUIRE)) {
+            if (!jtag_installed) {
+                jtag_installed = (usb_serial_jtag_driver_install(&usb_cfg) == ESP_OK);
+            }
+            __atomic_store_n(&s_usb_jtag_paused, false, __ATOMIC_RELEASE);
+        }
+        if (!jtag_installed) {
+            vTaskDelay(pdMS_TO_TICKS(200));
+            continue;
+        }
+        int n = usb_serial_jtag_read_bytes(rx_buf, sizeof(rx_buf), pdMS_TO_TICKS(100));
         if (n <= 0) continue;
 
         for (int i = 0; i < n; i++) {
@@ -635,6 +671,11 @@ void gt86_app_on_wifi_auto_off_changed(uint8_t mode)
     gt86_wifi_web_set_auto_off_mode(mode);
 }
 
+void gt86_app_on_usb_disk_toggle(void)
+{
+    gt86_wot_request_usb_msc_toggle();
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "==========================================================");
@@ -685,6 +726,7 @@ void app_main(void)
     gt86_display_init();
 
     /* 6b. Initialize WOT High-Speed Logger & MicroSD/SPIFFS Storage (after CH422G init) */
+    gt86_usb_msc_register_prepare_cb(on_usb_msc_prepare);
     if (gt86_wot_init() != ESP_OK) {
         ESP_LOGW(TAG, "WOT logger initialization warning (check MicroSD/PSRAM)");
     }

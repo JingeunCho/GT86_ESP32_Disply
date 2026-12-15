@@ -7,6 +7,7 @@
 #include "gt86_display.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -36,7 +37,10 @@ static SemaphoreHandle_t s_sd_mutex   = NULL;
 static bool          s_spi_bus_ready  = false;
 static bool          s_sd_mounted     = false;
 static bool          s_spiffs_mounted = false;
+static bool          s_sd_msc_locked  = false;
 static sdmmc_card_t *s_sd_card        = NULL;
+static sdmmc_card_t *s_msc_sd_card    = NULL;
+static sdspi_dev_handle_t s_msc_sd_handle = -1;
 static uint32_t      s_sd_total_mb    = 0;
 
 static esp_err_t mount_sd_internal(void)
@@ -150,15 +154,152 @@ esp_err_t gt86_storage_init(void)
 
 esp_err_t gt86_storage_remount_sd(void)
 {
+    if (s_sd_msc_locked) {
+        return ESP_ERR_INVALID_STATE;
+    }
     if (s_sd_mounted) {
         return ESP_OK;
     }
     esp_err_t ret = ESP_FAIL;
     if (s_sd_mutex && xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
-        ret = mount_sd_internal();
+        if (!s_sd_msc_locked) {
+            ret = mount_sd_internal();
+        } else {
+            ret = ESP_ERR_INVALID_STATE;
+        }
         xSemaphoreGive(s_sd_mutex);
     }
     return ret;
+}
+
+esp_err_t gt86_storage_acquire_sd_for_msc(sdmmc_card_t **out_card)
+{
+    if (!out_card) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *out_card = NULL;
+
+    if (!s_sd_mutex) {
+        s_sd_mutex = xSemaphoreCreateMutex();
+        if (!s_sd_mutex) {
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    if (xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    if (s_sd_msc_locked && s_msc_sd_card != NULL) {
+        *out_card = s_msc_sd_card;
+        xSemaphoreGive(s_sd_mutex);
+        return ESP_OK;
+    }
+
+    /* 1. Unmount FatFs cleanly so the PC host has exclusive block-level ownership */
+    if (s_sd_mounted && s_sd_card != NULL) {
+        esp_vfs_fat_sdcard_unmount(GT86_SD_MOUNT_PT, s_sd_card);
+        s_sd_card = NULL;
+        s_sd_mounted = false;
+    }
+
+    /* 2. Ensure SPI2 bus and CH422G EXIO4 (SD CS LOW) are ready */
+    if (!s_spi_bus_ready) {
+        spi_bus_config_t bus_cfg = {
+            .mosi_io_num     = GT86_SD_PIN_MOSI,
+            .miso_io_num     = GT86_SD_PIN_MISO,
+            .sclk_io_num     = GT86_SD_PIN_CLK,
+            .quadwp_io_num   = -1,
+            .quadhd_io_num   = -1,
+            .max_transfer_sz = 16384,
+        };
+        esp_err_t bus_err = spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_CH_AUTO);
+        if (bus_err != ESP_OK && bus_err != ESP_ERR_INVALID_STATE) {
+            ESP_LOGE(TAG, "SPI2 bus init failed for MSC: %s", esp_err_to_name(bus_err));
+            xSemaphoreGive(s_sd_mutex);
+            return bus_err;
+        }
+        s_spi_bus_ready = true;
+    }
+
+    (void)gt86_display_set_sd_cs(false);
+
+    esp_err_t err = sdspi_host_init();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGE(TAG, "sdspi_host_init failed: %s", esp_err_to_name(err));
+        (void)gt86_display_set_sd_cs(true);
+        xSemaphoreGive(s_sd_mutex);
+        return err;
+    }
+
+    sdspi_device_config_t slot_cfg = SDSPI_DEVICE_CONFIG_DEFAULT();
+    slot_cfg.gpio_cs = GPIO_NUM_NC; /* Controlled via CH422G EXIO4 */
+    slot_cfg.host_id = SPI2_HOST;
+
+    sdspi_dev_handle_t dev_hdl = -1;
+    err = sdspi_host_init_device(&slot_cfg, &dev_hdl);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "sdspi_host_init_device failed: %s", esp_err_to_name(err));
+        (void)gt86_display_set_sd_cs(true);
+        xSemaphoreGive(s_sd_mutex);
+        return err;
+    }
+
+    sdmmc_card_t *card = (sdmmc_card_t *)calloc(1, sizeof(sdmmc_card_t));
+    if (!card) {
+        sdspi_host_remove_device(dev_hdl);
+        (void)gt86_display_set_sd_cs(true);
+        xSemaphoreGive(s_sd_mutex);
+        return ESP_ERR_NO_MEM;
+    }
+
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    host.slot = dev_hdl;
+    host.max_freq_khz = 10000;
+
+    err = sdmmc_card_init(&host, card);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "MicroSD not detected for USB Disk mode (%s)", esp_err_to_name(err));
+        free(card);
+        sdspi_host_remove_device(dev_hdl);
+        (void)gt86_display_set_sd_cs(true);
+        xSemaphoreGive(s_sd_mutex);
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    s_msc_sd_handle = dev_hdl;
+    s_msc_sd_card   = card;
+    s_sd_msc_locked = true;
+    *out_card       = card;
+    ESP_LOGI(TAG, "MicroSD acquired for USB MSC (%llu MB)",
+             (unsigned long long)(((uint64_t)card->csd.capacity * card->csd.sector_size) / (1024ULL * 1024ULL)));
+    xSemaphoreGive(s_sd_mutex);
+    return ESP_OK;
+}
+
+void gt86_storage_release_sd_from_msc(void)
+{
+    if (!s_sd_mutex) {
+        return;
+    }
+    if (xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+
+    if (s_msc_sd_card != NULL) {
+        free(s_msc_sd_card);
+        s_msc_sd_card = NULL;
+    }
+    if (s_msc_sd_handle >= 0) {
+        sdspi_host_remove_device(s_msc_sd_handle);
+        s_msc_sd_handle = -1;
+    }
+    s_sd_msc_locked = false;
+    (void)gt86_display_set_sd_cs(true);
+
+    /* Remount FatFs for local WOT logging & Web UI */
+    (void)mount_sd_internal();
+    xSemaphoreGive(s_sd_mutex);
 }
 
 bool gt86_storage_is_ready(void)

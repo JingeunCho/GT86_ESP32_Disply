@@ -3,6 +3,7 @@ idf_component_register(
         "gt86_sd.c"
         "gt86_wot_logger.c"
         "gt86_wifi_web.c"
+        "gt86_usb_msc.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
@@ -16,6 +17,8 @@ idf_component_register(
         esp_event
         esp_http_server
         esp_timer
+        usb
+        esp_tinyusb
         gt86_display
         gt86_can
 )

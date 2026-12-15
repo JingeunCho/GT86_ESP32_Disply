@@ -396,6 +396,7 @@ typedef struct {
     gt86_dtc_action_cb_t           on_wot_wifi_toggle;
     gt86_dtc_action_cb_t           on_wot_logs_refresh;
     gt86_wot_delete_cb_t           on_wot_log_delete;
+    gt86_dtc_action_cb_t           on_usb_disk_toggle;
 } gt86_settings_callbacks_t;
 
 /* ============================================================================
@@ -558,6 +559,7 @@ void gt86_ui_43_set_dtc_list(const gt86_ui_dtc_list_t *list);
 void gt86_ui_43_set_wot_log_list(const gt86_ui_wot_log_list_t *list);
 void gt86_ui_43_set_fan_status(const char *status_text);
 void gt86_ui_43_set_vehicle_ctrl(const gt86_ui_vehicle_ctrl_t *ctrl);
+void gt86_ui_43_set_usb_disk_state(bool active, const char *status_text);
 
 #ifdef __cplusplus
 }

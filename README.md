@@ -46,6 +46,7 @@ ESP-IDF `v5.5.6` / LVGL `9.6` 기반 **Toyota 86 (ZN6/ZC6) & GR86 (ZN8/ZD8) 전�
   - `LOGS (N)` 오버레이: CSV 목록 조회, 개별 삭제, 저장소 여유 용량 확인, On-Demand `Wi-Fi` 토글
 - **Tile (0,0) 설정 · Tile (0,2) DTC 진단 · Tile (0,3) 차량 제어 설정**:
   - GT86(ZN6) / GR86(ZN8) 차량 프로파일 전환, 주간/야간 백라이트 소프트웨어 디머, `Wi-Fi 자동 끄기 (OFF / 1분 / 5분)`, 데이터 초기화
+  - 좌하단 `시스템 / 연결` 카드: 실시간 CAN 진단 + **On-Demand `USB 디스크 모드` (TinyUSB MSC)** 토글 버튼 (PC 연결 시 MicroSD 이동식 디스크로 노출, 해제/안전 제거 시 `/sdcard` 및 `USB-Serial/JTAG` 자동 복구)
   - 다중 모듈 ISO-TP DTC 읽기/삭제 및 한글/영문 설명 표시
   - 차속 연동 자동 도어 잠금/해제 및 라디에이터 팬 제어 테스트
   - NotoSansKR 한글 폰트 4종(`12/14/18/20px`, 263 글리프) 내장 및 자동 재생성 스크립트 포함
@@ -67,9 +68,10 @@ ESP-IDF `v5.5.6` / LVGL `9.6` 기반 **Toyota 86 (ZN6/ZC6) & GR86 (ZN8/ZD8) 전�
 - **OFTv2 / `datazap.me` / Virtual Dyno 호환 24채널 CSV**:
   - 3라인 헤더 (`Procede Data Log` / `OpenFlash Data File 1` / `24`)
   - 컬럼: `Time[s]`, `Engine Speed`, `Throttle`, `MAF Voltage`, `Engine Load` (`MAF*60/RPM` g/rev), `Knock Corr.`, `Intake Air T`, `Ignition adv`, `AFR`, `ST Fuel Trim`, `LT Fuel Trim`, `Adv Multiplier` (IAM), `FLKC`, `Command AFR`, `MAF`, `FBKC`, `Oil Temp`, `Coolant Temp`, `Vehicle Speed`, `Gear`, `Accel Pedal`, `VVT Int R/L`, `VVT Exh R/L`
-- **On-Demand Wi-Fi Web UI**:
+- **On-Demand Wi-Fi Web UI & USB 디스크 모드**:
   - SoftAP (`GT86_LOGGER` / `86868686`, `http://192.168.4.1`) 및 NVS 저장 STA 자동 재연결
   - 모바일 다크모드 웹에서 CSV 다운로드, 파일명 변경, 삭제, 브라우저 시계 자동 동기화, Wi-Fi STA 설정 지원
+  - 설정 화면 `USB 디스크 모드` ON 시 MicroSD를 PC 이동식 디스크(`GT86 SD Logger`, Core 0 TinyUSB MSC)로 노출하여 USB 케이블로 직접 CSV 복사 가능
 
 ### 2.4 듀얼 코어 아키텍처 & 안정성 검증
 - **Core 1 (UI 전용)**: `gt86_lvgl` (LVGL 렌더링·터치, 블로킹 I/O 금지)

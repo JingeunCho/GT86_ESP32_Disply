@@ -506,10 +506,13 @@ static lv_obj_t *s_card1 = NULL;
 static lv_obj_t *s_lbl_day_val = NULL;
 static lv_obj_t *s_lbl_night_val = NULL;
 
-/* Block 2 (Left Bottom): System / Connection (Live CAN Diagnostics) */
+/* Block 2 (Left Bottom): System / Connection (Live CAN Diagnostics + USB Disk Mode) */
 static lv_obj_t *s_card_sys = NULL;
 static lv_obj_t *s_lbl_can_diag_rx = NULL;
 static lv_obj_t *s_lbl_can_diag_state = NULL;
+static lv_obj_t *s_btn_usb_disk = NULL;
+static lv_obj_t *s_lbl_usb_disk = NULL;
+static bool      s_usb_disk_active = false;
 
 /* Block 3 (Right Top): Communication Mode (OFF | BLE | WI-FI) */
 static lv_obj_t *s_card2 = NULL;
@@ -1530,6 +1533,19 @@ static void comm_mode_btn_click_cb(lv_event_t *e)
         if (wifi_changed && s_callbacks.on_wifi_toggled) {
             s_callbacks.on_wifi_toggled(false);
         }
+    }
+}
+
+static void usb_disk_btn_click_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_lbl_can_diag_state) {
+        lv_label_set_text(s_lbl_can_diag_state,
+                          s_usb_disk_active ? "USB 디스크 종료" : "USB 디스크 연결중");
+        lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_WARN_CAUTION, 0);
+    }
+    if (s_callbacks.on_usb_disk_toggle) {
+        s_callbacks.on_usb_disk_toggle();
     }
 }
 
@@ -2717,6 +2733,9 @@ void gt86_ui_43_init(lv_obj_t *parent)
     s_card_sys = NULL;
     s_lbl_can_diag_rx = NULL;
     s_lbl_can_diag_state = NULL;
+    s_btn_usb_disk = NULL;
+    s_lbl_usb_disk = NULL;
+    s_usb_disk_active = false;
 
     s_card2 = NULL;
     s_lbl_comm_status = NULL;
@@ -3389,7 +3408,7 @@ void gt86_ui_43_init(lv_obj_t *parent)
     update_night_brightness_label(s_settings.night_brightness);
 
     /* ------------------------------------------------------------------------
-     * Left Bottom (x: 0, y: 334, w: 280, h: 146): 시스템 / 연결
+     * Left Bottom (x: 0, y: 334, w: 280, h: 146): 시스템 / 연결 + USB 디스크 모드
      * ------------------------------------------------------------------------ */
     s_card_sys = lv_obj_create(s_tile_settings);
     lv_obj_set_pos(s_card_sys, UI_SCALE_X(0), UI_SCALE_Y(334));
@@ -3399,32 +3418,39 @@ void gt86_ui_43_init(lv_obj_t *parent)
 
     lv_obj_t *lbl_csys_title = lv_label_create(s_card_sys);
     lv_label_set_text(lbl_csys_title, "시스템 / 연결");
-    lv_obj_set_pos(lbl_csys_title, UI_SCALE_X(16), UI_SCALE_Y(12));
+    lv_obj_set_pos(lbl_csys_title, UI_SCALE_X(16), UI_SCALE_Y(10));
     lv_obj_add_style(lbl_csys_title, &s_style_card_title, 0);
 
-    s_c_sys_div[0].x = UI_SCALE_X(16);  s_c_sys_div[0].y = UI_SCALE_Y(40);
-    s_c_sys_div[1].x = UI_SCALE_X(264); s_c_sys_div[1].y = UI_SCALE_Y(40);
+    s_c_sys_div[0].x = UI_SCALE_X(16);  s_c_sys_div[0].y = UI_SCALE_Y(36);
+    s_c_sys_div[1].x = UI_SCALE_X(264); s_c_sys_div[1].y = UI_SCALE_Y(36);
     lv_obj_t *csys_l1 = lv_line_create(s_card_sys);
     lv_line_set_points(csys_l1, s_c_sys_div, 2);
     lv_obj_set_style_line_color(csys_l1, COLOR_DIVIDER, 0);
 
-    lv_obj_t *lbl_can_pins = lv_label_create(s_card_sys);
-    lv_label_set_text(lbl_can_pins, "CAN: GPIO15/16 (500k)");
-    lv_obj_set_pos(lbl_can_pins, UI_SCALE_X(16), UI_SCALE_Y(54));
-    lv_obj_set_style_text_font(lbl_can_pins, FONT_MINI_14, 0);
-    lv_obj_set_style_text_color(lbl_can_pins, lv_color_hex(0x9BA3AE), 0);
-
     s_lbl_can_diag_rx = lv_label_create(s_card_sys);
-    lv_label_set_text(s_lbl_can_diag_rx, "RX: 0   ERR: 0");
-    lv_obj_set_pos(s_lbl_can_diag_rx, UI_SCALE_X(16), UI_SCALE_Y(80));
+    lv_label_set_text(s_lbl_can_diag_rx, "CAN 500k  RX:0 ERR:0");
+    lv_obj_set_pos(s_lbl_can_diag_rx, UI_SCALE_X(16), UI_SCALE_Y(44));
     lv_obj_set_style_text_font(s_lbl_can_diag_rx, FONT_MINI_14, 0);
-    lv_obj_set_style_text_color(s_lbl_can_diag_rx, COLOR_WARN_NORMAL, 0);
+    lv_obj_set_style_text_color(s_lbl_can_diag_rx, lv_color_hex(0x9BA3AE), 0);
 
     s_lbl_can_diag_state = lv_label_create(s_card_sys);
     lv_label_set_text(s_lbl_can_diag_state, "USB + CAN READY");
-    lv_obj_set_pos(s_lbl_can_diag_state, UI_SCALE_X(16), UI_SCALE_Y(106));
-    lv_obj_set_style_text_font(s_lbl_can_diag_state, FONT_MINI_14, 0);
+    lv_obj_set_pos(s_lbl_can_diag_state, UI_SCALE_X(16), UI_SCALE_Y(66));
+    lv_obj_set_style_text_font(s_lbl_can_diag_state, FONT_KOR_14, 0);
     lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_ACCENT_CYAN, 0);
+
+    s_btn_usb_disk = lv_button_create(s_card_sys);
+    lv_obj_set_pos(s_btn_usb_disk, UI_SCALE_X(16), UI_SCALE_Y(92));
+    lv_obj_set_size(s_btn_usb_disk, UI_SCALE_X(248), UI_SCALE_Y(42));
+    lv_obj_add_style(s_btn_usb_disk, &s_style_action_btn, 0);
+    lv_obj_set_style_border_color(s_btn_usb_disk, COLOR_ACCENT_CYAN, 0);
+    lv_obj_add_event_cb(s_btn_usb_disk, usb_disk_btn_click_cb, LV_EVENT_CLICKED, NULL);
+
+    s_lbl_usb_disk = lv_label_create(s_btn_usb_disk);
+    lv_label_set_text(s_lbl_usb_disk, "USB 디스크 모드");
+    lv_obj_center(s_lbl_usb_disk);
+    lv_obj_set_style_text_font(s_lbl_usb_disk, FONT_KOR_14, 0);
+    lv_obj_set_style_text_color(s_lbl_usb_disk, COLOR_ACCENT_CYAN, 0);
 
     /* ------------------------------------------------------------------------
      * Right Top (x: 279, y: 47, w: 521, h: 96): 통신 모드 (OFF | BLE | WI-FI)
@@ -7131,8 +7157,8 @@ void gt86_ui_43_set_can_diag(uint32_t rx_count, uint32_t err_count, bool bus_ok)
     s_prev_err = err_count;
     s_prev_ok = bus_ok;
     if (s_lbl_can_diag_rx) {
-        char buf[32];
-        snprintf(buf, sizeof(buf), "RX:%lu  ERR:%lu",
+        char buf[40];
+        snprintf(buf, sizeof(buf), "CAN 500k  RX:%lu ERR:%lu",
                  (unsigned long)rx_count, (unsigned long)err_count);
         lv_label_set_text(s_lbl_can_diag_rx, buf);
         if (err_count > 0) {
@@ -7143,7 +7169,7 @@ void gt86_ui_43_set_can_diag(uint32_t rx_count, uint32_t err_count, bool bus_ok)
             lv_obj_set_style_text_color(s_lbl_can_diag_rx, lv_color_hex(0x9BA3AE), 0);
         }
     }
-    if (s_lbl_can_diag_state) {
+    if (s_lbl_can_diag_state && !s_usb_disk_active) {
         if (!bus_ok) {
             lv_label_set_text(s_lbl_can_diag_state, "CAN BUS-OFF / STOP");
             lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_WARN_DANGER, 0);
@@ -7152,6 +7178,34 @@ void gt86_ui_43_set_can_diag(uint32_t rx_count, uint32_t err_count, bool bus_ok)
             lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_ACCENT_GREEN, 0);
         } else {
             lv_label_set_text(s_lbl_can_diag_state, "USB + CAN READY");
+            lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_ACCENT_CYAN, 0);
+        }
+    }
+}
+
+void gt86_ui_43_set_usb_disk_state(bool active, const char *status_text)
+{
+    s_usb_disk_active = active;
+    if (s_btn_usb_disk && s_lbl_usb_disk) {
+        if (active) {
+            lv_obj_set_style_bg_color(s_btn_usb_disk, lv_color_hex(0x332200), 0);
+            lv_obj_set_style_border_color(s_btn_usb_disk, COLOR_WARN_CAUTION, 0);
+            lv_label_set_text(s_lbl_usb_disk, "USB 디스크 종료");
+            lv_obj_set_style_text_color(s_lbl_usb_disk, COLOR_WARN_CAUTION, 0);
+        } else {
+            lv_obj_set_style_bg_color(s_btn_usb_disk, COLOR_BTN_BG, 0);
+            lv_obj_set_style_border_color(s_btn_usb_disk, COLOR_ACCENT_CYAN, 0);
+            lv_label_set_text(s_lbl_usb_disk, "USB 디스크 모드");
+            lv_obj_set_style_text_color(s_lbl_usb_disk, COLOR_ACCENT_CYAN, 0);
+        }
+    }
+    if (s_lbl_can_diag_state && status_text) {
+        lv_label_set_text(s_lbl_can_diag_state, status_text);
+        if (active) {
+            lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_WARN_CAUTION, 0);
+        } else if (strcmp(status_text, "SD 없음") == 0 || strcmp(status_text, "USB 연결 없음") == 0) {
+            lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_WARN_DANGER, 0);
+        } else {
             lv_obj_set_style_text_color(s_lbl_can_diag_state, COLOR_ACCENT_CYAN, 0);
         }
     }

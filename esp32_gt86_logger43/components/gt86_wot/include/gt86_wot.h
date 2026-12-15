@@ -14,6 +14,7 @@ extern "C" {
 #include <stdbool.h>
 #include <stddef.h>
 #include "esp_err.h"
+#include "sd_protocol_types.h"
 #include "gt86_can_defs.h"
 
 /* ============================================================================
@@ -34,6 +35,8 @@ uint32_t    gt86_storage_count_logs(void);
 uint32_t    gt86_storage_free_mb(void);
 uint32_t    gt86_storage_list_logs(gt86_wot_file_entry_t *out, uint32_t max_entries);
 bool        gt86_storage_delete_log(const char *filename);
+esp_err_t   gt86_storage_acquire_sd_for_msc(sdmmc_card_t **out_card);
+void        gt86_storage_release_sd_from_msc(void);
 
 /* ============================================================================
  * 2. WOT (Virtual Dyno) High-Speed CSV Logger (PSRAM Buffered, 20-25 Hz)
@@ -84,6 +87,8 @@ void gt86_wot_request_wifi_stop(void);
 void gt86_wot_refresh_log_count(void);
 void gt86_wot_request_list_refresh(void);
 void gt86_wot_request_log_delete(const char *filename);
+void gt86_wot_request_usb_msc_toggle(void);
+void gt86_wot_request_usb_msc_stop(void);
 
 /**
  * @brief Feed live telemetry snapshot into WOT logger (called at 20-25 Hz when armed)
@@ -112,6 +117,17 @@ bool      gt86_wifi_web_toggle(void);
 void      gt86_wifi_web_get_ip(char *out, size_t out_sz);
 void      gt86_wifi_web_set_auto_off_mode(uint8_t mode); /* 0=OFF, 1=1min, 2=5min */
 void      gt86_wifi_web_tick(void);                      /* Call periodically (~1 Hz) on Core 0 */
+
+/* ============================================================================
+ * 4. On-Demand USB Mass Storage (MicroSD USB Disk Mode via TinyUSB MSC)
+ * ============================================================================ */
+
+typedef void (*gt86_usb_msc_prepare_cb_t)(bool entering_msc);
+
+void      gt86_usb_msc_register_prepare_cb(gt86_usb_msc_prepare_cb_t cb);
+esp_err_t gt86_usb_msc_start(void);
+void      gt86_usb_msc_stop(void);
+bool      gt86_usb_msc_is_active(void);
 
 #ifdef __cplusplus
 }

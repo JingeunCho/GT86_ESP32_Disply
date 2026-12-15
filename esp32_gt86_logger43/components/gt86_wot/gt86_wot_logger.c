@@ -96,6 +96,8 @@ static char              s_del_name[48]   = {0};
 #define WOT_NOTIFY_WIFI_STOP    (1UL << 3)
 #define WOT_NOTIFY_LIST_REFRESH (1UL << 4)
 #define WOT_NOTIFY_DELETE       (1UL << 5)
+#define WOT_NOTIFY_USB_MSC_TOG  (1UL << 6)
+#define WOT_NOTIFY_USB_MSC_STOP (1UL << 7)
 
 static gt86_wot_state_t  s_state          = GT86_WOT_STATE_IDLE;
 static bool              s_armed_req      = false;
@@ -197,10 +199,33 @@ static void wot_saver_task(void *arg)
         uint32_t bits = 0;
         xTaskNotifyWait(0, 0xFFFFFFFFUL, &bits, portMAX_DELAY);
 
+        if (bits & WOT_NOTIFY_USB_MSC_STOP) {
+            gt86_usb_msc_stop();
+            uint32_t cnt = gt86_storage_count_logs();
+            if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
+                s_log_count = cnt;
+                xSemaphoreGive(s_wot_mutex);
+            }
+        } else if (bits & WOT_NOTIFY_USB_MSC_TOG) {
+            if (gt86_usb_msc_is_active()) {
+                gt86_usb_msc_stop();
+                uint32_t cnt = gt86_storage_count_logs();
+                if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
+                    s_log_count = cnt;
+                    xSemaphoreGive(s_wot_mutex);
+                }
+            } else {
+                gt86_wot_set_armed(false);
+                (void)gt86_usb_msc_start();
+            }
+        }
+
         if (bits & WOT_NOTIFY_WIFI_STOP) {
             gt86_wifi_web_stop();
         } else if (bits & WOT_NOTIFY_WIFI_TOGGLE) {
-            (void)gt86_wifi_web_toggle();
+            if (!gt86_usb_msc_is_active()) {
+                (void)gt86_wifi_web_toggle();
+            }
         }
 
         if (bits & WOT_NOTIFY_DELETE) {
@@ -507,6 +532,20 @@ void gt86_wot_request_log_delete(const char *filename)
         snprintf(s_del_name, sizeof(s_del_name), "%.47s", filename);
         xSemaphoreGive(s_wot_mutex);
         xTaskNotify(s_saver_task, WOT_NOTIFY_DELETE, eSetBits);
+    }
+}
+
+void gt86_wot_request_usb_msc_toggle(void)
+{
+    if (s_saver_task) {
+        xTaskNotify(s_saver_task, WOT_NOTIFY_USB_MSC_TOG, eSetBits);
+    }
+}
+
+void gt86_wot_request_usb_msc_stop(void)
+{
+    if (s_saver_task) {
+        xTaskNotify(s_saver_task, WOT_NOTIFY_USB_MSC_STOP, eSetBits);
     }
 }
 
