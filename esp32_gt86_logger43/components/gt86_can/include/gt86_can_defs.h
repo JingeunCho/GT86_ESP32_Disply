@@ -71,8 +71,11 @@ typedef enum {
 #define GT86_OBD_PID_CMD_EQUIV_RATIO    0x44            /*!< PID 0x44: Fuel-Air Commanded Equivalence Ratio */
 #define GT86_OBD_PID_AMBIENT_TEMP       0x46            /*!< PID 0x46: Ambient Air Temperature (A - 40 C) */
 
-/* Subaru SSM over CAN (ISO-TP on 0x7E0 -> 0x7E8) RAM Addresses (ZA1JA01G / OFTv4 ZA1JA02E, ECUID 8644387107) */
-#define GT86_SSM_CMD_READ_ADDR          0xA8            /*!< SSM ReadMemoryByAddress (24-bit addresses) */
+/* Subaru SSM / UDS over CAN (0x7E0 -> 0x7E8) RAM Addresses (ZA1JA01G / OFTv4 ZA1JA02E, ECUID 8644387107) */
+#define GT86_UDS_CMD_READ_MEM           0x23            /*!< UDS ReadMemoryByAddress (ISO 14229-1, mode23uds=1) */
+#define GT86_UDS_RESP_READ_MEM          0x63            /*!< UDS ReadMemoryByAddress Positive Response */
+#define GT86_UDS_ALFID_LEN1_ADDR4       0x14            /*!< ALFID: 1-byte length, 4-byte address */
+#define GT86_SSM_CMD_READ_ADDR          0xA8            /*!< SSM ReadMemoryByAddress (24-bit addresses, fallback) */
 #define GT86_SSM_RESP_READ_ADDR         0xE8            /*!< SSM ReadMemoryByAddress Positive Response */
 #define GT86_SSM_ADDR_FLKC_24B          0xF8B048U       /*!< 0xFFF8B048: Fine Learning Knock Correction (float32 BE, deg) */
 #define GT86_SSM_ADDR_FBKC_24B          0xF8AFACU       /*!< 0xFFF8AFAC: Feedback Knock Correction (float32 BE, deg) */
@@ -309,7 +312,7 @@ typedef struct {
     gt86_wheel_speeds_t wheels;  /*!< 4 individual wheel speeds and slip ratio */
     gt86_traction_mode_t trc_mode; /*!< Active traction control mode */
     uint8_t cruise_state;        /*!< Cruise control: 0=OFF, 1=READY, 2=ON (SET) */
-    bool handbrake_on;           /*!< Parking brake / handbrake engaged (0x0D3 B2 & 0x20) */
+    bool handbrake_on;           /*!< Parking brake / handbrake engaged (unmapped on ZN6; 0x0D3 B2&0x20 is foot brake) */
     bool abs_active;             /*!< ABS intervention flag */
     bool trc_active;             /*!< Traction control intervention flag */
     bool vdc_active;             /*!< Vehicle stability control intervention flag */

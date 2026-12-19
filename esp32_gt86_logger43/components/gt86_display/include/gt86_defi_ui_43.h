@@ -217,7 +217,7 @@ typedef struct {
     uint8_t  gear;             /* Estimated gear: 0 = N, 1..6 = 1st..6th, 7 = R */
     uint8_t  trc_mode;         /* 0: NORMAL, 1: TRC_OFF, 2: TRACK/VSC_SPORT, 3: FULL_OFF, 4: PEDAL_DANCE */
     uint8_t  cruise_state;     /* 0: OFF, 1: READY, 2: ON (SET) */
-    bool     handbrake_on;     /* Parking brake / handbrake engaged (0x0D3 B2 & 0x20) */
+    bool     handbrake_on;     /* Parking brake / handbrake engaged (unmapped on ZN6) */
     uint8_t  door_lock_state;  /* 0: UNKNOWN/OFF, 1: UNLOCKED, 2: LOCKED */
     bool     flkc_valid;       /* True once FLKC SSM response is received; false renders "--.-" */
     bool     fbkc_valid;       /* True once FBKC SSM response is received; false renders "--.-" */

@@ -63,7 +63,7 @@ typedef struct {
     uint8_t  gear;             /* Estimated gear: 0 = N, 1..6 = 1st..6th, 7 = R */
     uint8_t  trc_mode;         /* Traction mode: 0=NORMAL, 1=TRC_OFF, 2=TRACK, 3=FULL_OFF, 4=PEDAL_DANCE */
     uint8_t  cruise_state;     /* Cruise control: 0=OFF, 1=READY, 2=ON (SET) */
-    bool     handbrake_on;     /* Parking brake engaged (0x0D3 B2 & 0x20) */
+    bool     handbrake_on;     /* Parking brake engaged (unmapped on ZN6) */
     uint8_t  door_lock_state;  /* 0=UNKNOWN/OFF, 1=UNLOCKED, 2=LOCKED */
     float    c_afr;            /* Commanded AFR (14.7 * lambda), 0.0f when unavailable */
     float    r_afr;            /* Actual / Measured AFR (14.7 * lambda), 0.0f when unavailable */
