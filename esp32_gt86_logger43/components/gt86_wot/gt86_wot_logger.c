@@ -113,7 +113,7 @@ static uint32_t          s_log_count      = 0;
 static uint32_t          s_wot_seq        = 0;
 static bool              s_manual_rec     = false;
 static char              s_cur_filename[48] = "--";
-static char              s_status_msg[48]   = "AUTO: TPS>=85% RPM>=3000 >30km/h";
+static char              s_status_msg[48]   = "";
 
 static volatile bool     s_time_synced    = false;
 static volatile int      s_tz_offset_min  = 540; /* Default KST UTC+9 */
@@ -410,7 +410,7 @@ static void finish_recording_locked(void)
         }
         s_rec_count = 0;
         s_state     = s_armed_req ? GT86_WOT_STATE_ARMED : GT86_WOT_STATE_IDLE;
-        snprintf(s_status_msg, sizeof(s_status_msg), "AUTO: TPS>=85%% RPM>=3000 >30km/h");
+        s_status_msg[0] = '\0';
         return;
     }
 
@@ -485,7 +485,7 @@ void gt86_wot_set_armed(bool armed)
                 s_state     = GT86_WOT_STATE_ARMED;
                 s_pre_head  = 0;
                 s_pre_count = 0;
-                snprintf(s_status_msg, sizeof(s_status_msg), "AUTO: TPS>=85%% RPM>=3000 >30km/h");
+                s_status_msg[0] = '\0';
             }
         } else {
             if (s_state == GT86_WOT_STATE_REC || s_state == GT86_WOT_STATE_POST) {
@@ -594,7 +594,7 @@ void gt86_wot_feed_sample(const gt86_telemetry_t *t)
     if (s_state == GT86_WOT_STATE_SAVED) {
         if ((now_us - s_saved_at_us) >= WOT_SAVED_BANNER_US) {
             s_state = s_armed_req ? GT86_WOT_STATE_ARMED : GT86_WOT_STATE_IDLE;
-            snprintf(s_status_msg, sizeof(s_status_msg), "AUTO: TPS>=85%% & RPM>=3000");
+            s_status_msg[0] = '\0';
             if (s_state == GT86_WOT_STATE_IDLE) {
                 xSemaphoreGive(s_wot_mutex);
                 return;

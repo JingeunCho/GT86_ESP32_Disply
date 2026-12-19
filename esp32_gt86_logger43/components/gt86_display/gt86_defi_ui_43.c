@@ -6328,7 +6328,7 @@ static void create_wot_tile_43(void)
     lv_obj_align(s_wot_lbl_timer, LV_ALIGN_LEFT_MID, UI_SCALE_X(152), 0);
 
     s_wot_lbl_cond = lv_label_create(top);
-    lv_label_set_text(s_wot_lbl_cond, "AUTO: TPS>=85% RPM>=3000 >30km/h");
+    lv_label_set_text(s_wot_lbl_cond, "");
     lv_obj_set_style_text_font(s_wot_lbl_cond, GT86_FONT_12, 0);
     lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
     lv_obj_align(s_wot_lbl_cond, LV_ALIGN_LEFT_MID, UI_SCALE_X(234), 0);
@@ -6608,7 +6608,7 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
             lv_label_set_text(s_wot_lbl_cond, buf);
             lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
         } else {
-            lv_label_set_text(s_wot_lbl_cond, data->wot_status_msg[0] ? data->wot_status_msg : "AUTO: TPS>=85% RPM>=3000 >30km/h");
+            lv_label_set_text(s_wot_lbl_cond, data->wot_status_msg[0] ? data->wot_status_msg : "");
             lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
         }
     }
