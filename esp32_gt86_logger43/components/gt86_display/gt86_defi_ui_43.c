@@ -6595,18 +6595,12 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
         lv_label_set_text(s_wot_lbl_timer, buf);
     }
 
-    int32_t hz_c = (int32_t)(data->wot_hz + 0.5f);
-    int32_t hz_p = (int32_t)(p->wot_hz + 0.5f);
     if (s_wot_lbl_cond &&
         (force || data->wot_wifi_active != p->wot_wifi_active ||
-         hz_c != hz_p || strncmp(data->wot_status_msg, p->wot_status_msg, sizeof(p->wot_status_msg)) != 0)) {
+         strncmp(data->wot_status_msg, p->wot_status_msg, sizeof(p->wot_status_msg)) != 0)) {
         if (data->wot_wifi_active) {
             lv_label_set_text(s_wot_lbl_cond, data->wot_status_msg[0] ? data->wot_status_msg : "AP: GT86_LOGGER / 192.168.4.1");
             lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x00E676), 0);
-        } else if (data->wot_hz >= 1.0f) {
-            snprintf(buf, sizeof(buf), "%s (%.0f Hz)", data->wot_status_msg, data->wot_hz);
-            lv_label_set_text(s_wot_lbl_cond, buf);
-            lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
         } else {
             lv_label_set_text(s_wot_lbl_cond, data->wot_status_msg[0] ? data->wot_status_msg : "");
             lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
