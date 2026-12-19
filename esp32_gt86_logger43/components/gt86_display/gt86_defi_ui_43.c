@@ -6271,21 +6271,21 @@ static lv_obj_t *wot_create_grid_cell(lv_obj_t *parent, int32_t x, int32_t y, in
 
     lv_obj_t *lbl_t = lv_label_create(cell);
     lv_label_set_text(lbl_t, title);
-    lv_obj_set_style_text_font(lbl_t, GT86_FONT_12, 0);
-    lv_obj_set_style_text_color(lbl_t, lv_color_hex(0xB8C0CC), 0);
-    lv_obj_align(lbl_t, LV_ALIGN_TOP_LEFT, UI_SCALE_X(10), UI_SCALE_Y(10));
+    lv_obj_set_style_text_font(lbl_t, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(lbl_t, lv_color_hex(0xD0D8E4), 0);
+    lv_obj_align(lbl_t, LV_ALIGN_TOP_LEFT, UI_SCALE_X(8), UI_SCALE_Y(9));
 
     lv_obj_t *lbl_u = lv_label_create(cell);
     lv_label_set_text(lbl_u, unit);
     lv_obj_set_style_text_font(lbl_u, GT86_FONT_12, 0);
     lv_obj_set_style_text_color(lbl_u, lv_color_hex(0x7A828E), 0);
-    lv_obj_align(lbl_u, LV_ALIGN_TOP_RIGHT, -UI_SCALE_X(10), UI_SCALE_Y(10));
+    lv_obj_align(lbl_u, LV_ALIGN_TOP_RIGHT, -UI_SCALE_X(8), UI_SCALE_Y(11));
 
     lv_obj_t *lbl_v = lv_label_create(cell);
     lv_label_set_text(lbl_v, "--");
     lv_obj_set_style_text_font(lbl_v, GT86_FONT_28, 0);
     lv_obj_set_style_text_color(lbl_v, val_col, 0);
-    lv_obj_align(lbl_v, LV_ALIGN_CENTER, 0, UI_SCALE_Y(12));
+    lv_obj_align(lbl_v, LV_ALIGN_CENTER, 0, UI_SCALE_Y(14));
     return lbl_v;
 }
 
@@ -6531,7 +6531,7 @@ static void create_wot_tile_43(void)
     s_wot_lbl_watert = wot_create_grid_cell(s_tile_wot, gx0,          gy0 + 3 * gh, gw, gh, "WATER TEMP",   "C",     lv_color_hex(0xFFFFFF));
 
     /* Col 1: Airflow, Commanded AFR, FLKC, IAT */
-    s_wot_lbl_maf    = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 0 * gh, gw, gh, "MAF (ACTUAL)", "g/s",   lv_color_hex(0xFFFFFF));
+    s_wot_lbl_maf    = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 0 * gh, gw, gh, "MAF ACTUAL",   "g/s",   lv_color_hex(0xFFFFFF));
     s_wot_lbl_cafr   = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 1 * gh, gw, gh, "CMD AFR",      "AFR",   lv_color_hex(0xFFFFFF));
     s_wot_lbl_flkc   = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 2 * gh, gw, gh, "FLKC",         "deg",   lv_color_hex(0x00E676));
     s_wot_lbl_iat    = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 3 * gh, gw, gh, "INTAKE AIR",   "C",     lv_color_hex(0xFFFFFF));
