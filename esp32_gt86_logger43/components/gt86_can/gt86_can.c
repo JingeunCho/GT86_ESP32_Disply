@@ -1284,6 +1284,7 @@ static void ram_proto_on_error(int64_t now_ms, bool force_switch) {
     }
 }
 
+__attribute__((unused))
 static void ssm_wot_std6_start(int64_t now_ms) {
     if (now_ms < s_std6_backoff_until) return;
 
@@ -1331,8 +1332,9 @@ static void ssm_knock_start(uint8_t kind, uint32_t addr24, int64_t now_ms) {
 
     if (s_ram_proto == RAM_PROTO_UDS23) {
         /* Single-frame UDS Service 0x23 ReadMemoryByAddress (ISO 14229-1):
-         * 07 23 14 FF [addr24:3] 04 -> reads 4-byte BE float32 at 0xFFxxxxxx.
-         * Response is a single frame: 05 63 b0 b1 b2 b3. */
+         * 07 23 14 FF [addr24:3] [len] -> reads 4B BE float32 (or 2B BE uint16 for kind==4 MAF Voltage).
+         * Response is a single frame: 05 63 b0 b1 b2 b3 (or 03 63 hi lo). */
+        uint8_t read_len = (kind == 4U) ? 0x02U : 0x04U;
         twai_message_t req = {
             .identifier       = GT86_CAN_ID_OBD_REQ,
             .data_length_code = 8,
@@ -1342,7 +1344,7 @@ static void ssm_knock_start(uint8_t kind, uint32_t addr24, int64_t now_ms) {
                 (uint8_t)((addr24 >> 16) & 0xFFU),
                 (uint8_t)((addr24 >> 8)  & 0xFFU),
                 (uint8_t)(addr24 & 0xFFU),
-                0x04
+                read_len
             },
         };
         if (gt86_can_transmit(&req, 0) == ESP_OK) {
@@ -1474,12 +1476,14 @@ static bool ssm_knock_on_rx(const uint8_t *data, uint8_t dlc) {
         if (s_ssm_req_kind == 3 && !s_ssm_req_is_uds23 &&
             dlc >= 8 && sf_len >= 7 && data[1] == GT86_SSM_RESP_READ_ADDR) {
             if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-                s_telemetry.maf_voltage    = (float)data[2] * 0.02f;
-                s_telemetry.knock_corr_deg = ((float)data[3] - 128.0f) * 0.5f;
-                s_telemetry.vvt_int_r_deg  = (float)data[4] - 50.0f;
-                s_telemetry.vvt_int_l_deg  = (float)data[5] - 50.0f;
-                s_telemetry.vvt_exh_r_deg  = (float)data[6] - 50.0f;
-                s_telemetry.vvt_exh_l_deg  = (float)data[7] - 50.0f;
+                s_telemetry.maf_voltage      = (float)data[2] * 0.02f;
+                s_telemetry.maf_volt_valid   = true;
+                s_telemetry.knock_corr_deg   = ((float)data[3] - 128.0f) * 0.5f;
+                s_telemetry.knock_corr_valid = true;
+                s_telemetry.vvt_int_r_deg    = (float)data[4] - 50.0f;
+                s_telemetry.vvt_int_l_deg    = (float)data[5] - 50.0f;
+                s_telemetry.vvt_exh_r_deg    = (float)data[6] - 50.0f;
+                s_telemetry.vvt_exh_l_deg    = (float)data[7] - 50.0f;
                 xSemaphoreGive(s_telemetry_mutex);
             }
             s_last_obd_resp_ms = esp_timer_get_time() / 1000LL;
@@ -1489,7 +1493,25 @@ static bool ssm_knock_on_rx(const uint8_t *data, uint8_t dlc) {
             return true;
         }
         uint8_t expected_resp = s_ssm_req_is_uds23 ? GT86_UDS_RESP_READ_MEM : GT86_SSM_RESP_READ_ADDR;
-        if (s_ssm_req_kind <= 2U && dlc >= 6 && sf_len >= 5 && data[1] == expected_resp) {
+        if (s_ssm_req_kind == 4U && dlc >= 4 && sf_len >= 3 && data[1] == expected_resp) {
+            uint16_t raw_u16 = (uint16_t)(((uint16_t)data[2] << 8) | (uint16_t)data[3]);
+            float val = (float)raw_u16 * (5.0f / 65536.0f);
+            if (isfinite(val) && val >= 0.0f && val <= 5.5f) {
+                if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+                    s_telemetry.maf_voltage    = val;
+                    s_telemetry.maf_volt_valid = true;
+                    xSemaphoreGive(s_telemetry_mutex);
+                }
+            }
+            s_last_obd_resp_ms = esp_timer_get_time() / 1000LL;
+            __atomic_store_n(&s_wot_resp_rx, true, __ATOMIC_RELEASE);
+            s_ram_consec_err   = 0;
+            s_ram_switch_cnt   = 0;
+            s_ssm_state        = SSM_KNOCK_IDLE;
+            return true;
+        }
+        if ((s_ssm_req_kind <= 2U || s_ssm_req_kind == 5U) &&
+            dlc >= 6 && sf_len >= 5 && data[1] == expected_resp) {
             uint32_t raw_u32 = ((uint32_t)data[2] << 24) | ((uint32_t)data[3] << 16) |
                                ((uint32_t)data[4] << 8)  | (uint32_t)data[5];
             float val = 0.0f;
@@ -1500,17 +1522,30 @@ static bool ssm_knock_on_rx(const uint8_t *data, uint8_t dlc) {
                          s_ssm_req_is_uds23 ? "UDS 0x23" : "SSM 0xA8",
                          (unsigned)s_ssm_req_kind, (unsigned long)raw_u32, (double)val);
             }
-            if (isfinite(val) && val >= -15.0f && val <= 15.0f) {
+            bool in_range = false;
+            if (isfinite(val)) {
+                if (s_ssm_req_kind == 0U || s_ssm_req_kind == 1U) {
+                    in_range = (val >= -15.0f && val <= 15.0f);
+                } else if (s_ssm_req_kind == 2U) {
+                    in_range = (val >= 0.0f && val <= 1.5f);
+                } else if (s_ssm_req_kind == 5U) {
+                    in_range = (val >= -15.0f && val <= 20.0f);
+                }
+            }
+            if (in_range) {
                 if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-                    if (s_ssm_req_kind == 0) {
+                    if (s_ssm_req_kind == 0U) {
                         s_telemetry.flkc_deg   = val;
                         s_telemetry.flkc_valid = true;
-                    } else if (s_ssm_req_kind == 1) {
+                    } else if (s_ssm_req_kind == 1U) {
                         s_telemetry.fbkc_deg   = val;
                         s_telemetry.fbkc_valid = true;
-                    } else if (s_ssm_req_kind == 2 && val >= 0.0f && val <= 1.5f) {
+                    } else if (s_ssm_req_kind == 2U) {
                         s_telemetry.iam       = val;
                         s_telemetry.iam_valid = true;
+                    } else if (s_ssm_req_kind == 5U) {
+                        s_telemetry.knock_corr_deg   = val;
+                        s_telemetry.knock_corr_valid = true;
                     }
                     xSemaphoreGive(s_telemetry_mutex);
                 }
@@ -1902,7 +1937,20 @@ static void gt86_can_rx_task(void *pvParameters) {
                     s_wot_fast_idx = (uint8_t)((s_wot_fast_idx + 1U) % 8U);
 
                     if (step == 4U && gt86_can_get_vehicle_profile() == GT86_VEHICLE_GT86_ZN6) {
+#if (GT86_UDS_ADDR_MAF_VOLT_24B != 0U) && (GT86_UDS_ADDR_KNOCK_CORR_24B != 0U)
+                        static uint8_t s_wot_extra_toggle = 0;
+                        if ((s_wot_extra_toggle++ & 1U) == 0U) {
+                            ssm_knock_start(4, GT86_UDS_ADDR_MAF_VOLT_24B, now_ms);
+                        } else {
+                            ssm_knock_start(5, GT86_UDS_ADDR_KNOCK_CORR_24B, now_ms);
+                        }
+#elif (GT86_UDS_ADDR_MAF_VOLT_24B != 0U)
+                        ssm_knock_start(4, GT86_UDS_ADDR_MAF_VOLT_24B, now_ms);
+#elif (GT86_UDS_ADDR_KNOCK_CORR_24B != 0U)
+                        ssm_knock_start(5, GT86_UDS_ADDR_KNOCK_CORR_24B, now_ms);
+#else
                         ssm_wot_std6_start(now_ms);
+#endif
                     } else if (step == 5U && gt86_can_get_vehicle_profile() == GT86_VEHICLE_GT86_ZN6) {
                         ssm_knock_start(0, GT86_SSM_ADDR_FLKC_24B, now_ms);
                     } else if (step == 6U && gt86_can_get_vehicle_profile() == GT86_VEHICLE_GT86_ZN6) {
@@ -2333,10 +2381,12 @@ esp_err_t gt86_can_register_rx_callback(gt86_can_rx_cb_t cb, void *user_ctx) {
 
 void gt86_can_clear_obd_telemetry(void) {
     if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-        s_telemetry.maf_gps        = 0.0f;
-        s_telemetry.maf_voltage    = 0.0f;
-        s_telemetry.engine_load    = 0.0f;
-        s_telemetry.knock_corr_deg = 0.0f;
+        s_telemetry.maf_gps          = 0.0f;
+        s_telemetry.maf_voltage      = 0.0f;
+        s_telemetry.maf_volt_valid   = false;
+        s_telemetry.engine_load      = 0.0f;
+        s_telemetry.knock_corr_deg   = 0.0f;
+        s_telemetry.knock_corr_valid = false;
         s_telemetry.ign_adv_deg    = 0.0f;
         s_telemetry.stft_pct       = 0.0f;
         s_telemetry.ltft_pct       = 0.0f;
@@ -2402,6 +2452,10 @@ void gt86_can_reset_live_telemetry(void) {
         s_telemetry.fbkc_deg           = 0.0f;
         s_telemetry.iam_valid          = false;
         s_telemetry.iam                = 0.0f;
+        s_telemetry.maf_voltage        = 0.0f;
+        s_telemetry.maf_volt_valid     = false;
+        s_telemetry.knock_corr_deg     = 0.0f;
+        s_telemetry.knock_corr_valid   = false;
         evaluate_warnings_internal(&s_telemetry, &s_config.thresholds);
         xSemaphoreGive(s_telemetry_mutex);
     }

@@ -67,14 +67,19 @@ typedef struct {
     uint8_t  door_lock_state;  /* 0=UNKNOWN/OFF, 1=UNLOCKED, 2=LOCKED */
     float    c_afr;            /* Commanded AFR (14.7 * lambda), 0.0f when unavailable */
     float    r_afr;            /* Actual / Measured AFR (14.7 * lambda), 0.0f when unavailable */
-    float    flkc_deg;         /* Fine Learning Knock Correction (deg), SSM 0xFFF8B048 */
-    bool     flkc_valid;       /* True once FLKC SSM response is received */
-    float    fbkc_deg;         /* Feedback Knock Correction (deg), SSM 0xFFF8AFAC */
-    bool     fbkc_valid;       /* True once FBKC SSM response is received */
+    float    flkc_deg;         /* Fine Learning Knock Correction (deg), UDS 0x23 / SSM 0xFFF8B048 */
+    bool     flkc_valid;       /* True once FLKC response is received */
+    float    fbkc_deg;         /* Feedback Knock Correction (deg), UDS 0x23 / SSM 0xFFF8AFAC */
+    bool     fbkc_valid;       /* True once FBKC response is received */
+    float    iam;              /* Ignition Advance Multiplier (0..1), UDS 0x23 / SSM 0xFFF8119C */
+    bool     iam_valid;        /* True once IAM response is received */
+    float    knock_corr_deg;   /* Total Knock Correction (deg), UDS 0x23 / SSM 0x000022 */
+    bool     knock_corr_valid; /* True once Knock Correction response is received */
 
     /* 3b. WOT / Virtual Dyno Logger */
     float    maf_gps;
     float    maf_voltage;
+    bool     maf_volt_valid;
     float    ign_adv_deg;
     uint8_t  wot_state;
     float    wot_elapsed_s;

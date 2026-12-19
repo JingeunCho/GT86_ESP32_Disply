@@ -80,6 +80,13 @@ typedef enum {
 #define GT86_SSM_ADDR_FLKC_24B          0xF8B048U       /*!< 0xFFF8B048: Fine Learning Knock Correction (float32 BE, deg) */
 #define GT86_SSM_ADDR_FBKC_24B          0xF8AFACU       /*!< 0xFFF8AFAC: Feedback Knock Correction (float32 BE, deg) */
 #define GT86_SSM_ADDR_IAM_24B           0xF8119CU       /*!< 0xFFF8119C: Ignition Advance Multiplier (float32 BE, 0..1) */
+/* Verified UDS 0x23 24-bit RAM addresses (ZA1JA02E / ZA1JA01G ROM verified) */
+#ifndef GT86_UDS_ADDR_MAF_VOLT_24B
+#define GT86_UDS_ADDR_MAF_VOLT_24B      0xF87CA8U       /*!< 0xFFF87CA8: Filtered MAF ADC (uint16 BE, V = raw * 5.0 / 65536.0) */
+#endif
+#ifndef GT86_UDS_ADDR_KNOCK_CORR_24B
+#define GT86_UDS_ADDR_KNOCK_CORR_24B    0xF8AFA8U       /*!< 0xFFF8AFA8: Total Knock Correction Advance (float32 BE, deg) */
+#endif
 #define GT86_SSM_STD_MAF_VOLT           0x00001DU       /*!< Standard SSM2: MAF Sensor Voltage (1B: x / 50.0 V) */
 #define GT86_SSM_STD_KNOCK_CORR         0x000022U       /*!< Standard SSM2: Knock Correction (1B: (x - 128) / 2.0 deg) */
 #define GT86_SSM_STD_VVT_INT_R          0x000038U       /*!< Standard SSM2: Intake VVT Advance Right (1B: x - 50 deg) */
@@ -335,9 +342,11 @@ typedef struct {
 
     /* OBD-II & Knock Telemetry */
     float maf_gps;               /*!< Mass Air Flow rate (g/s) via OBD-II PID 0x10 */
-    float maf_voltage;           /*!< MAF Sensor Voltage (V) via SSM 0x00001D */
+    float maf_voltage;           /*!< MAF Sensor Voltage (V) via UDS 0x23 / SSM 0x00001D */
+    bool  maf_volt_valid;        /*!< True once MAF Voltage response is received */
     float engine_load;           /*!< Calculated Engine Load (g/rev) = MAF * 60 / RPM */
-    float knock_corr_deg;        /*!< Total Knock Correction (deg) via SSM 0x000022 */
+    float knock_corr_deg;        /*!< Total Knock Correction (deg) via UDS 0x23 / SSM 0x000022 */
+    bool  knock_corr_valid;      /*!< True once Knock Correction response is received */
     float ign_adv_deg;           /*!< Ignition Timing Advance (deg) via OBD-II PID 0x0E */
     float stft_pct;              /*!< Short Term Fuel Trim (%) via OBD-II PID 0x06 */
     float ltft_pct;              /*!< Long Term Fuel Trim (%) via OBD-II PID 0x07 */

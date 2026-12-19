@@ -219,12 +219,17 @@ typedef struct {
     uint8_t  cruise_state;     /* 0: OFF, 1: READY, 2: ON (SET) */
     bool     handbrake_on;     /* Parking brake / handbrake engaged (unmapped on ZN6) */
     uint8_t  door_lock_state;  /* 0: UNKNOWN/OFF, 1: UNLOCKED, 2: LOCKED */
-    bool     flkc_valid;       /* True once FLKC SSM response is received; false renders "--.-" */
-    bool     fbkc_valid;       /* True once FBKC SSM response is received; false renders "--.-" */
+    bool     flkc_valid;       /* True once FLKC response is received; false renders "--.-" */
+    bool     fbkc_valid;       /* True once FBKC response is received; false renders "--.-" */
+    bool     iam_valid;        /* True once IAM response is received; false renders "--.-" */
+    bool     knock_corr_valid; /* True once Knock Corr response is received; false renders "--.-" */
+    bool     maf_volt_valid;   /* True once MAF Voltage response is received; false renders "--.-" */
     float    c_afr;            /* Commanded AFR (14.7 * lambda), 0.0f when unavailable */
     float    r_afr;            /* Actual / Measured AFR (14.7 * lambda), 0.0f when unavailable */
-    float    flkc_deg;         /* Fine Learning Knock Correction (deg), SSM 0xFFF8B048 */
-    float    fbkc_deg;         /* Feedback Knock Correction (deg), SSM 0xFFF8AFAC */
+    float    flkc_deg;         /* Fine Learning Knock Correction (deg), UDS 0x23 / SSM 0xFFF8B048 */
+    float    fbkc_deg;         /* Feedback Knock Correction (deg), UDS 0x23 / SSM 0xFFF8AFAC */
+    float    iam;              /* Ignition Advance Multiplier (0..1), UDS 0x23 / SSM 0xFFF8119C */
+    float    knock_corr_deg;   /* Total Knock Correction (deg), UDS 0x23 / SSM 0x000022 */
     float    throttle_pct;     /* Throttle pedal position (0..100 %) */
     float    brake_bar;        /* Brake fluid pressure (bar) */
     float    intake_temp;      /* Intake air temperature (℃) */
