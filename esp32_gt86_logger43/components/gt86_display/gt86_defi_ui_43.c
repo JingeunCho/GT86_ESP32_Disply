@@ -379,6 +379,10 @@ static lv_obj_t *s_wot_lbl_gear    = NULL;
 static lv_obj_t *s_wot_lbl_peak    = NULL;
 static lv_obj_t *s_wot_btn_rec     = NULL;
 static lv_obj_t *s_wot_lbl_rec     = NULL;
+static lv_obj_t *s_wot_lbl_iam     = NULL;
+static lv_obj_t *s_wot_lbl_kcorr   = NULL;
+static lv_obj_t *s_wot_lbl_oilt    = NULL;
+static lv_obj_t *s_wot_lbl_watert  = NULL;
 static lv_obj_t *s_wot_lbl_maf     = NULL;
 static lv_obj_t *s_wot_lbl_mafv    = NULL;
 static lv_obj_t *s_wot_lbl_cafr    = NULL;
@@ -6268,20 +6272,20 @@ static lv_obj_t *wot_create_grid_cell(lv_obj_t *parent, int32_t x, int32_t y, in
     lv_obj_t *lbl_t = lv_label_create(cell);
     lv_label_set_text(lbl_t, title);
     lv_obj_set_style_text_font(lbl_t, GT86_FONT_14, 0);
-    lv_obj_set_style_text_color(lbl_t, lv_color_hex(0xB8C0CC), 0);
-    lv_obj_align(lbl_t, LV_ALIGN_TOP_LEFT, UI_SCALE_X(14), UI_SCALE_Y(10));
+    lv_obj_set_style_text_color(lbl_t, lv_color_hex(0xD0D8E4), 0);
+    lv_obj_align(lbl_t, LV_ALIGN_TOP_LEFT, UI_SCALE_X(8), UI_SCALE_Y(9));
 
     lv_obj_t *lbl_u = lv_label_create(cell);
     lv_label_set_text(lbl_u, unit);
     lv_obj_set_style_text_font(lbl_u, GT86_FONT_12, 0);
     lv_obj_set_style_text_color(lbl_u, lv_color_hex(0x7A828E), 0);
-    lv_obj_align(lbl_u, LV_ALIGN_TOP_RIGHT, -UI_SCALE_X(14), UI_SCALE_Y(11));
+    lv_obj_align(lbl_u, LV_ALIGN_TOP_RIGHT, -UI_SCALE_X(8), UI_SCALE_Y(11));
 
     lv_obj_t *lbl_v = lv_label_create(cell);
     lv_label_set_text(lbl_v, "--");
-    lv_obj_set_style_text_font(lbl_v, GT86_FONT_40, 0);
+    lv_obj_set_style_text_font(lbl_v, GT86_FONT_28, 0);
     lv_obj_set_style_text_color(lbl_v, val_col, 0);
-    lv_obj_align(lbl_v, LV_ALIGN_CENTER, 0, UI_SCALE_Y(12));
+    lv_obj_align(lbl_v, LV_ALIGN_CENTER, 0, UI_SCALE_Y(14));
     return lbl_v;
 }
 
@@ -6324,7 +6328,7 @@ static void create_wot_tile_43(void)
     lv_obj_align(s_wot_lbl_timer, LV_ALIGN_LEFT_MID, UI_SCALE_X(152), 0);
 
     s_wot_lbl_cond = lv_label_create(top);
-    lv_label_set_text(s_wot_lbl_cond, "AUTO: TPS>=85% RPM>=3000 >30km/h");
+    lv_label_set_text(s_wot_lbl_cond, "");
     lv_obj_set_style_text_font(s_wot_lbl_cond, GT86_FONT_12, 0);
     lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
     lv_obj_align(s_wot_lbl_cond, LV_ALIGN_LEFT_MID, UI_SCALE_X(234), 0);
@@ -6365,11 +6369,11 @@ static void create_wot_tile_43(void)
     lv_obj_set_style_text_color(s_wot_lbl_file, lv_color_hex(0x00D4FF), 0);
     lv_obj_align(s_wot_lbl_file, LV_ALIGN_RIGHT_MID, -UI_SCALE_X(220), 0);
 
-    /* ---- LEFT COLUMN (x: 0..300, y: 56..480) ---- */
+    /* ---- LEFT COLUMN (x: 0..296, y: 56..480) ---- */
     lv_obj_t *left = lv_obj_create(s_tile_wot);
     lv_obj_remove_style_all(left);
     lv_obj_set_pos(left, 0, UI_SCALE_Y(56));
-    lv_obj_set_size(left, UI_SCALE_X(300), UI_SCALE_Y(424));
+    lv_obj_set_size(left, UI_SCALE_X(296), UI_SCALE_Y(424));
     lv_obj_set_style_bg_color(left, lv_color_hex(0x000000), 0);
     lv_obj_set_style_bg_opa(left, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(left, lv_color_hex(0x333333), 0);
@@ -6381,7 +6385,7 @@ static void create_wot_tile_43(void)
     lv_obj_t *rpm_box = lv_obj_create(left);
     lv_obj_remove_style_all(rpm_box);
     lv_obj_set_pos(rpm_box, 0, 0);
-    lv_obj_set_size(rpm_box, UI_SCALE_X(299), UI_SCALE_Y(176));
+    lv_obj_set_size(rpm_box, UI_SCALE_X(295), UI_SCALE_Y(176));
     lv_obj_set_style_border_color(rpm_box, lv_color_hex(0x333333), 0);
     lv_obj_set_style_border_width(rpm_box, 1, 0);
     lv_obj_set_style_border_side(rpm_box, LV_BORDER_SIDE_BOTTOM, 0);
@@ -6417,11 +6421,11 @@ static void create_wot_tile_43(void)
     lv_obj_set_style_text_color(lbl_rpm_sc, lv_color_hex(0x666666), 0);
     lv_obj_align(lbl_rpm_sc, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(6));
 
-    /* TPS Box (x: 0..190, y: 176..304) */
+    /* TPS Box (x: 0..188, y: 176..304) */
     lv_obj_t *tps_box = lv_obj_create(left);
     lv_obj_remove_style_all(tps_box);
     lv_obj_set_pos(tps_box, 0, UI_SCALE_Y(176));
-    lv_obj_set_size(tps_box, UI_SCALE_X(190), UI_SCALE_Y(128));
+    lv_obj_set_size(tps_box, UI_SCALE_X(188), UI_SCALE_Y(128));
     lv_obj_set_style_border_color(tps_box, lv_color_hex(0x333333), 0);
     lv_obj_set_style_border_width(tps_box, 1, 0);
     lv_obj_set_style_border_side(tps_box, (lv_border_side_t)(LV_BORDER_SIDE_RIGHT | LV_BORDER_SIDE_BOTTOM), 0);
@@ -6449,11 +6453,11 @@ static void create_wot_tile_43(void)
     lv_obj_set_style_bg_opa(s_wot_bar_tps, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_wot_bar_tps, lv_color_hex(0x00E676), LV_PART_INDICATOR);
 
-    /* GEAR Box (x: 190..299, y: 176..304) */
+    /* GEAR Box (x: 188..295, y: 176..304) */
     lv_obj_t *gear_box = lv_obj_create(left);
     lv_obj_remove_style_all(gear_box);
-    lv_obj_set_pos(gear_box, UI_SCALE_X(190), UI_SCALE_Y(176));
-    lv_obj_set_size(gear_box, UI_SCALE_X(109), UI_SCALE_Y(128));
+    lv_obj_set_pos(gear_box, UI_SCALE_X(188), UI_SCALE_Y(176));
+    lv_obj_set_size(gear_box, UI_SCALE_X(107), UI_SCALE_Y(128));
     lv_obj_set_style_border_color(gear_box, lv_color_hex(0x333333), 0);
     lv_obj_set_style_border_width(gear_box, 1, 0);
     lv_obj_set_style_border_side(gear_box, LV_BORDER_SIDE_BOTTOM, 0);
@@ -6475,7 +6479,7 @@ static void create_wot_tile_43(void)
     lv_obj_t *bot = lv_obj_create(left);
     lv_obj_remove_style_all(bot);
     lv_obj_set_pos(bot, 0, UI_SCALE_Y(304));
-    lv_obj_set_size(bot, UI_SCALE_X(299), UI_SCALE_Y(120));
+    lv_obj_set_size(bot, UI_SCALE_X(295), UI_SCALE_Y(120));
     lv_obj_set_scrollable(bot, false);
 
     s_wot_lbl_peak = lv_label_create(bot);
@@ -6485,7 +6489,7 @@ static void create_wot_tile_43(void)
     lv_obj_align(s_wot_lbl_peak, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(14));
 
     s_wot_btn_rec = lv_button_create(bot);
-    lv_obj_set_size(s_wot_btn_rec, UI_SCALE_X(174), UI_SCALE_Y(46));
+    lv_obj_set_size(s_wot_btn_rec, UI_SCALE_X(172), UI_SCALE_Y(46));
     lv_obj_align(s_wot_btn_rec, LV_ALIGN_BOTTOM_LEFT, UI_SCALE_X(14), -UI_SCALE_Y(16));
     lv_obj_set_style_radius(s_wot_btn_rec, 4, 0);
     lv_obj_set_style_bg_color(s_wot_btn_rec, lv_color_hex(0x0A1F2A), 0);
@@ -6514,20 +6518,29 @@ static void create_wot_tile_43(void)
     lv_obj_set_style_text_color(lbl_m, lv_color_hex(0xC8D0DC), 0);
     lv_obj_center(lbl_m);
 
-    /* ---- RIGHT 2x4 TELEMETRY GRID (x: 300..800, y: 56..480) ---- */
-    const int32_t gx0 = 300;
-    const int32_t gw  = 250;
+    /* ---- RIGHT 3x4 TELEMETRY GRID (x: 296..800, y: 56..480) ---- */
+    const int32_t gx0 = 296;
+    const int32_t gw  = 168;
     const int32_t gh  = 106;
     const int32_t gy0 = 56;
 
-    s_wot_lbl_maf  = wot_create_grid_cell(s_tile_wot, gx0,      gy0 + 0 * gh, gw, gh, "MAF (ACTUAL)",     "g/s",   lv_color_hex(0xFFFFFF));
-    s_wot_lbl_mafv = wot_create_grid_cell(s_tile_wot, gx0 + gw, gy0 + 0 * gh, gw, gh, "MAF VOLTAGE",      "V",     lv_color_hex(0x00D4FF));
-    s_wot_lbl_cafr = wot_create_grid_cell(s_tile_wot, gx0,      gy0 + 1 * gh, gw, gh, "CMD AFR",          "AFR",   lv_color_hex(0xFFFFFF));
-    s_wot_lbl_rafr = wot_create_grid_cell(s_tile_wot, gx0 + gw, gy0 + 1 * gh, gw, gh, "ACTUAL AFR",       "AFR",   lv_color_hex(0x00E676));
-    s_wot_lbl_flkc = wot_create_grid_cell(s_tile_wot, gx0,      gy0 + 2 * gh, gw, gh, "FLKC",             "deg",   lv_color_hex(0x00E676));
-    s_wot_lbl_fbkc = wot_create_grid_cell(s_tile_wot, gx0 + gw, gy0 + 2 * gh, gw, gh, "FBKC",             "deg",   lv_color_hex(0x00E676));
-    s_wot_lbl_iat  = wot_create_grid_cell(s_tile_wot, gx0,      gy0 + 3 * gh, gw, gh, "INTAKE AIR (IAT)", "C",     lv_color_hex(0xFFFFFF));
-    s_wot_lbl_ign  = wot_create_grid_cell(s_tile_wot, gx0 + gw, gy0 + 3 * gh, gw, gh, "IGNITION ADV",     "deg",   lv_color_hex(0xFFFFFF));
+    /* Col 0: Knock/IAM & Engine Temps */
+    s_wot_lbl_iam    = wot_create_grid_cell(s_tile_wot, gx0,          gy0 + 0 * gh, gw, gh, "IAM",          "",      lv_color_hex(0x00E676));
+    s_wot_lbl_kcorr  = wot_create_grid_cell(s_tile_wot, gx0,          gy0 + 1 * gh, gw, gh, "KNOCK CORR",   "deg",   lv_color_hex(0x00E676));
+    s_wot_lbl_oilt   = wot_create_grid_cell(s_tile_wot, gx0,          gy0 + 2 * gh, gw, gh, "OIL TEMP",     "C",     lv_color_hex(0xFFFFFF));
+    s_wot_lbl_watert = wot_create_grid_cell(s_tile_wot, gx0,          gy0 + 3 * gh, gw, gh, "WATER TEMP",   "C",     lv_color_hex(0xFFFFFF));
+
+    /* Col 1: Airflow, Commanded AFR, FLKC, IAT */
+    s_wot_lbl_maf    = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 0 * gh, gw, gh, "MAF ACTUAL",   "g/s",   lv_color_hex(0xFFFFFF));
+    s_wot_lbl_cafr   = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 1 * gh, gw, gh, "CMD AFR",      "AFR",   lv_color_hex(0xFFFFFF));
+    s_wot_lbl_flkc   = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 2 * gh, gw, gh, "FLKC",         "deg",   lv_color_hex(0x00E676));
+    s_wot_lbl_iat    = wot_create_grid_cell(s_tile_wot, gx0 + gw,     gy0 + 3 * gh, gw, gh, "INTAKE AIR",   "C",     lv_color_hex(0xFFFFFF));
+
+    /* Col 2: MAF Voltage, Actual AFR, FBKC, Ignition Advance */
+    s_wot_lbl_mafv   = wot_create_grid_cell(s_tile_wot, gx0 + 2 * gw, gy0 + 0 * gh, gw, gh, "MAF VOLTAGE",  "V",     lv_color_hex(0x00D4FF));
+    s_wot_lbl_rafr   = wot_create_grid_cell(s_tile_wot, gx0 + 2 * gw, gy0 + 1 * gh, gw, gh, "ACTUAL AFR",   "AFR",   lv_color_hex(0x00E676));
+    s_wot_lbl_fbkc   = wot_create_grid_cell(s_tile_wot, gx0 + 2 * gw, gy0 + 2 * gh, gw, gh, "FBKC",         "deg",   lv_color_hex(0x00E676));
+    s_wot_lbl_ign    = wot_create_grid_cell(s_tile_wot, gx0 + 2 * gw, gy0 + 3 * gh, gw, gh, "IGNITION ADV", "deg",   lv_color_hex(0xFFFFFF));
 
     /* Pre-create CSV Log Manager overlay at boot (avoid lazy widget allocation inside click CB) */
     create_wot_logs_overlay_43();
@@ -6582,20 +6595,14 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
         lv_label_set_text(s_wot_lbl_timer, buf);
     }
 
-    int32_t hz_c = (int32_t)(data->wot_hz + 0.5f);
-    int32_t hz_p = (int32_t)(p->wot_hz + 0.5f);
     if (s_wot_lbl_cond &&
         (force || data->wot_wifi_active != p->wot_wifi_active ||
-         hz_c != hz_p || strncmp(data->wot_status_msg, p->wot_status_msg, sizeof(p->wot_status_msg)) != 0)) {
+         strncmp(data->wot_status_msg, p->wot_status_msg, sizeof(p->wot_status_msg)) != 0)) {
         if (data->wot_wifi_active) {
             lv_label_set_text(s_wot_lbl_cond, data->wot_status_msg[0] ? data->wot_status_msg : "AP: GT86_LOGGER / 192.168.4.1");
             lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x00E676), 0);
-        } else if (data->wot_hz >= 1.0f) {
-            snprintf(buf, sizeof(buf), "%s (%.0f Hz)", data->wot_status_msg, data->wot_hz);
-            lv_label_set_text(s_wot_lbl_cond, buf);
-            lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
         } else {
-            lv_label_set_text(s_wot_lbl_cond, data->wot_status_msg[0] ? data->wot_status_msg : "AUTO: TPS>=85% RPM>=3000 >30km/h");
+            lv_label_set_text(s_wot_lbl_cond, data->wot_status_msg[0] ? data->wot_status_msg : "");
             lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
         }
     }
@@ -6704,7 +6711,57 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
         lv_label_set_text(s_wot_lbl_peak, buf);
     }
 
-    /* 3. Right 2x4 Telemetry Grid (diff-guarded) */
+    /* 3. Right 3x4 Telemetry Grid (diff-guarded) */
+    int32_t iam100_c = (int32_t)(data->iam * 100.0f + (data->iam >= 0.0f ? 0.5f : -0.5f));
+    int32_t iam100_p = (int32_t)(p->iam * 100.0f + (p->iam >= 0.0f ? 0.5f : -0.5f));
+    if (s_wot_lbl_iam && (force || data->iam_valid != p->iam_valid || iam100_c != iam100_p)) {
+        if (data->iam_valid) {
+            snprintf(buf, sizeof(buf), "%.2f", data->iam);
+            lv_color_t c = (data->iam < 0.75f) ? lv_color_hex(0xFF2244)
+                         : (data->iam < 0.99f) ? lv_color_hex(0xFFB800)
+                         : lv_color_hex(0x00E676);
+            lv_obj_set_style_text_color(s_wot_lbl_iam, c, 0);
+        } else {
+            snprintf(buf, sizeof(buf), "--.-");
+            lv_obj_set_style_text_color(s_wot_lbl_iam, lv_color_hex(0x888888), 0);
+        }
+        lv_label_set_text(s_wot_lbl_iam, buf);
+    }
+    int32_t kcorr100_c = (int32_t)(data->knock_corr_deg * 100.0f + (data->knock_corr_deg >= 0.0f ? 0.5f : -0.5f));
+    int32_t kcorr100_p = (int32_t)(p->knock_corr_deg * 100.0f + (p->knock_corr_deg >= 0.0f ? 0.5f : -0.5f));
+    if (s_wot_lbl_kcorr && (force || data->knock_corr_valid != p->knock_corr_valid || kcorr100_c != kcorr100_p)) {
+        if (data->knock_corr_valid) {
+            snprintf(buf, sizeof(buf), "%.2f", data->knock_corr_deg);
+            lv_color_t c = (data->knock_corr_deg <= -2.0f) ? lv_color_hex(0xFF2244)
+                         : (data->knock_corr_deg < -0.1f)  ? lv_color_hex(0xFFB800)
+                         : lv_color_hex(0x00E676);
+            lv_obj_set_style_text_color(s_wot_lbl_kcorr, c, 0);
+        } else {
+            snprintf(buf, sizeof(buf), "--.-");
+            lv_obj_set_style_text_color(s_wot_lbl_kcorr, lv_color_hex(0x888888), 0);
+        }
+        lv_label_set_text(s_wot_lbl_kcorr, buf);
+    }
+    int32_t oilt10_c = (int32_t)(data->oil_temp * 10.0f + (data->oil_temp >= 0.0f ? 0.5f : -0.5f));
+    int32_t oilt10_p = (int32_t)(p->oil_temp * 10.0f + (p->oil_temp >= 0.0f ? 0.5f : -0.5f));
+    if (s_wot_lbl_oilt && (force || oilt10_c != oilt10_p)) {
+        snprintf(buf, sizeof(buf), "%.1f", data->oil_temp);
+        lv_color_t c = (data->oil_temp >= (float)s_thresholds.oil_danger_c) ? lv_color_hex(0xFF2244)
+                     : (data->oil_temp >= (float)s_thresholds.oil_warn_c)   ? lv_color_hex(0xFFB800)
+                     : lv_color_hex(0xFFFFFF);
+        lv_obj_set_style_text_color(s_wot_lbl_oilt, c, 0);
+        lv_label_set_text(s_wot_lbl_oilt, buf);
+    }
+    int32_t wat10_c = (int32_t)(data->water_temp * 10.0f + (data->water_temp >= 0.0f ? 0.5f : -0.5f));
+    int32_t wat10_p = (int32_t)(p->water_temp * 10.0f + (p->water_temp >= 0.0f ? 0.5f : -0.5f));
+    if (s_wot_lbl_watert && (force || wat10_c != wat10_p)) {
+        snprintf(buf, sizeof(buf), "%.1f", data->water_temp);
+        lv_color_t c = (data->water_temp >= (float)s_thresholds.water_danger_c) ? lv_color_hex(0xFF2244)
+                     : (data->water_temp >= (float)s_thresholds.water_warn_c)   ? lv_color_hex(0xFFB800)
+                     : lv_color_hex(0xFFFFFF);
+        lv_obj_set_style_text_color(s_wot_lbl_watert, c, 0);
+        lv_label_set_text(s_wot_lbl_watert, buf);
+    }
     int32_t maf10_c  = (int32_t)(data->maf_gps * 10.0f + 0.5f);
     int32_t maf10_p  = (int32_t)(p->maf_gps * 10.0f + 0.5f);
     if (s_wot_lbl_maf && (force || maf10_c != maf10_p)) {
@@ -6713,8 +6770,14 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
     }
     int32_t mafv100_c = (int32_t)(data->maf_voltage * 100.0f + 0.5f);
     int32_t mafv100_p = (int32_t)(p->maf_voltage * 100.0f + 0.5f);
-    if (s_wot_lbl_mafv && (force || mafv100_c != mafv100_p)) {
-        snprintf(buf, sizeof(buf), "%.2f", data->maf_voltage);
+    if (s_wot_lbl_mafv && (force || data->maf_volt_valid != p->maf_volt_valid || mafv100_c != mafv100_p)) {
+        if (data->maf_volt_valid) {
+            snprintf(buf, sizeof(buf), "%.2f", data->maf_voltage);
+            lv_obj_set_style_text_color(s_wot_lbl_mafv, lv_color_hex(0x00D4FF), 0);
+        } else {
+            snprintf(buf, sizeof(buf), "--.-");
+            lv_obj_set_style_text_color(s_wot_lbl_mafv, lv_color_hex(0x888888), 0);
+        }
         lv_label_set_text(s_wot_lbl_mafv, buf);
     }
     int32_t cafr100_c = (int32_t)(data->c_afr * 100.0f + 0.5f);
