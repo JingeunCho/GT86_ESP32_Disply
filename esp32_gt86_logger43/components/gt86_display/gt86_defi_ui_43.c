@@ -472,6 +472,7 @@ static uint32_t  s_last_inst_fuel_tick = 0;
 static bool      s_inst_fuel_tick_valid = false;
 static uint32_t  s_last_avg_fuel_tick = 0;
 static bool      s_avg_fuel_tick_valid = false;
+static int32_t   s_prev_range_int = -1;
 static uint32_t  s_last_speed_tick = 0;
 static bool      s_speed_tick_valid = false;
 static uint32_t  s_last_track_spd_tick = 0;
@@ -635,6 +636,12 @@ static uint32_t s_tile_switch_tick = 0;
 static bool s_tile_switch_cooldown = false;
 static uint32_t s_last_render_tick = 0;
 static bool s_last_render_tick_valid = false;
+static uint32_t s_last_text_tick = 0;
+static bool s_text_tick_valid = false;
+static uint16_t s_main_prev_bar_rpm = 0xFFFFU;
+static uint16_t s_track_prev_bar_rpm = 0xFFFFU;
+static uint16_t s_wot_prev_bar_rpm = 0xFFFFU;
+static int32_t  s_wot_prev_bar_tps = -1;
 
 /* Common Styles */
 static lv_style_t s_style_root;
@@ -2625,6 +2632,11 @@ void gt86_ui_43_init(lv_obj_t *parent)
     s_has_prev_rendered = false;
     s_tile_switch_cooldown = false;
     s_last_render_tick_valid = false;
+    s_text_tick_valid = false;
+    s_main_prev_bar_rpm = 0xFFFFU;
+    s_track_prev_bar_rpm = 0xFFFFU;
+    s_wot_prev_bar_rpm = 0xFFFFU;
+    s_wot_prev_bar_tps = -1;
 
     if (s_dt_save_timer != NULL) {
         lv_timer_delete(s_dt_save_timer);
@@ -2690,6 +2702,7 @@ void gt86_ui_43_init(lv_obj_t *parent)
     s_lbl_aux_ot_peak = NULL;
     s_inst_fuel_tick_valid = false;
     s_avg_fuel_tick_valid = false;
+    s_prev_range_int = -1;
     s_speed_tick_valid = false;
     s_track_spd_tick_valid = false;
     s_track_1hz_tick_valid = false;
@@ -5191,7 +5204,41 @@ static void render_telemetry_43(const gt86_telemetry_43_t *data)
     char str_buf[32];
     bool force = !s_has_prev_rendered;
 
-    /* 1. Calculate Warning Colors (Dynamic Cold/Warn/Danger Thresholds) */
+    /* 1. RPM Strip Bar at full 30 fps (33 ms, progressive cold-oil amber band from oil_cold_c -> 75C) */
+    {
+        int32_t rpm_max = (int32_t)s_thresholds.rpm_max_x100 * 100;
+        int32_t rpm_t1  = (int32_t)s_thresholds.rpm_warn_x100 * 100;
+        int32_t rpm_t2  = rpm_max - 200;
+        int32_t cold_lim = rpm_t2;
+        bool oil_cold = gt86_calc_cold_rpm_band(data->oil_temp, rpm_t2, &cold_lim);
+        if (oil_cold) {
+            rpm_t1 = cold_lim;
+        }
+        bool cold_band_dirty = (s_vbars[4].cold_band_en != oil_cold);
+        s_vbars[4].cold_band_en = oil_cold;
+        bool rpm_range_dirty = vbar_set_range(&s_vbars[4], 0, rpm_max);
+        if (force || rpm_range_dirty || cold_band_dirty || data->rpm != s_main_prev_bar_rpm ||
+            s_vbars[4].thresh1_v != rpm_t1 || s_vbars[4].thresh2_v != rpm_t2) {
+            vbar_set_state(&s_vbars[4], (int32_t)data->rpm, false,
+                           rpm_t1, rpm_t2, COLOR_WARN_NORMAL,
+                           force || rpm_range_dirty || cold_band_dirty || (s_vbars[4].thresh1_v != rpm_t1));
+            s_main_prev_bar_rpm = data->rpm;
+        }
+    }
+
+    /* Throttle numeric text labels to 15 Hz (66 ms) while keeping RPM bar & swipe at 30 fps (33 ms) */
+    {
+        uint32_t now_txt = lv_tick_get();
+        if (!force && s_text_tick_valid && ((uint32_t)(now_txt - s_last_text_tick) < 66U)) {
+            s_last_render_tick = now_txt;
+            s_last_render_tick_valid = true;
+            return;
+        }
+        s_last_text_tick = now_txt;
+        s_text_tick_valid = true;
+    }
+
+    /* 2. Calculate Warning Colors (Dynamic Cold/Warn/Danger Thresholds, 15 Hz) */
     bool oilp_missing      = (data->oil_press < 0.0f);
     bool prev_oilp_missing = (s_prev_rendered_data.oil_press < 0.0f);
     lv_color_t col_water = get_temp_warn_color(data->water_temp,
@@ -5216,28 +5263,6 @@ static void render_telemetry_43(const gt86_telemetry_43_t *data)
     lv_color_t col_fuel  = get_warn_color((float)data->fuel_level_pct,
                                           (float)s_thresholds.fuel_warn_pct,
                                           (float)s_thresholds.fuel_danger_pct, true);
-
-    /* 2. Update Left Zone (RPM Strip + Far-Left Cards + AUX/Peak + 4 Gauges) - Differential Rendering */
-    /* RPM Strip Bar (progressive cold-oil amber band from oil_cold_c -> 75C) */
-    {
-        int32_t rpm_max = (int32_t)s_thresholds.rpm_max_x100 * 100;
-        int32_t rpm_t1  = (int32_t)s_thresholds.rpm_warn_x100 * 100;
-        int32_t rpm_t2  = rpm_max - 200;
-        int32_t cold_lim = rpm_t2;
-        bool oil_cold = gt86_calc_cold_rpm_band(data->oil_temp, rpm_t2, &cold_lim);
-        if (oil_cold) {
-            rpm_t1 = cold_lim;
-        }
-        bool cold_band_dirty = (s_vbars[4].cold_band_en != oil_cold);
-        s_vbars[4].cold_band_en = oil_cold;
-        bool rpm_range_dirty = vbar_set_range(&s_vbars[4], 0, rpm_max);
-        if (force || rpm_range_dirty || cold_band_dirty || data->rpm != s_prev_rendered_data.rpm ||
-            s_vbars[4].thresh1_v != rpm_t1 || s_vbars[4].thresh2_v != rpm_t2) {
-            vbar_set_state(&s_vbars[4], (int32_t)data->rpm, false,
-                           rpm_t1, rpm_t2, COLOR_WARN_NORMAL,
-                           force || rpm_range_dirty || cold_band_dirty || (s_vbars[4].thresh1_v != rpm_t1));
-        }
-    }
 
     /* AUX: GEAR (0=N, 1..6, 7=R) */
     if (force || data->gear != s_prev_rendered_data.gear) {
@@ -5286,10 +5311,11 @@ static void render_telemetry_43(const gt86_telemetry_43_t *data)
             }
         }
 
-        int32_t range_curr = (data->range_km > 0.0f) ? (int32_t)(data->range_km + 0.5f) : 0;
-        int32_t range_prev = (s_prev_rendered_data.range_km > 0.0f) ? (int32_t)(s_prev_rendered_data.range_km + 0.5f) : 0;
-        if (force || range_curr != range_prev) {
-            if (s_lbl_range) {
+        /* Estimated Range (km): integer diff-guarded (60s blend + 1 km deduction handled in gt86_trip_fuel) */
+        {
+            int32_t range_curr = (data->range_km > 0.0f) ? (int32_t)(data->range_km + 0.5f) : 0;
+            if ((force || range_curr != s_prev_range_int) && s_lbl_range) {
+                s_prev_range_int = range_curr;
                 snprintf(str_buf, sizeof(str_buf), "%d", (int)range_curr);
                 lv_label_set_text(s_lbl_range, str_buf);
             }
@@ -5624,12 +5650,25 @@ static void render_track_tile_43(const gt86_telemetry_43_t *data)
         bool cold_band_dirty = (s_track_rpm_vbar.cold_band_en != oil_cold);
         s_track_rpm_vbar.cold_band_en = oil_cold;
         bool rpm_range_dirty = vbar_set_range(&s_track_rpm_vbar, 0, rpm_max);
-        if (force || rpm_range_dirty || cold_band_dirty || data->rpm != s_track_prev_data.rpm ||
+        if (force || rpm_range_dirty || cold_band_dirty || data->rpm != s_track_prev_bar_rpm ||
             s_track_rpm_vbar.thresh1_v != rpm_t1 || s_track_rpm_vbar.thresh2_v != rpm_t2) {
             vbar_set_state(&s_track_rpm_vbar, (int32_t)data->rpm, false,
                            rpm_t1, rpm_t2, COLOR_WARN_NORMAL,
                            force || rpm_range_dirty || cold_band_dirty || (s_track_rpm_vbar.thresh1_v != rpm_t1));
+            s_track_prev_bar_rpm = data->rpm;
         }
+    }
+
+    /* Throttle track numeric text labels to 15 Hz (66 ms) while keeping RPM bar at 30 fps (33 ms) */
+    {
+        uint32_t now_txt = lv_tick_get();
+        if (!force && s_text_tick_valid && ((uint32_t)(now_txt - s_last_text_tick) < 66U)) {
+            s_last_render_tick = now_txt;
+            s_last_render_tick_valid = true;
+            return;
+        }
+        s_last_text_tick = now_txt;
+        s_text_tick_valid = true;
     }
 
     /* 2. Gear & Speed */
@@ -6554,6 +6593,43 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
     bool force = !s_wot_has_prev;
     const gt86_telemetry_43_t *p = &s_wot_prev_data;
 
+    /* 0. Smooth 30 fps (33 ms) RPM & TPS Bars */
+    if (s_wot_bar_rpm && (force || data->rpm != s_wot_prev_bar_rpm)) {
+        int32_t rv = (data->rpm > 8000U) ? 8000 : (int32_t)data->rpm;
+        lv_bar_set_value(s_wot_bar_rpm, rv, LV_ANIM_OFF);
+        uint8_t rz_c = (data->rpm >= 7000U) ? 2U : (data->rpm >= 5500U) ? 1U : 0U;
+        uint8_t rz_p = (s_wot_prev_bar_rpm != 0xFFFFU && s_wot_prev_bar_rpm >= 7000U) ? 2U
+                     : (s_wot_prev_bar_rpm != 0xFFFFU && s_wot_prev_bar_rpm >= 5500U) ? 1U : 0U;
+        if (force || s_wot_prev_bar_rpm == 0xFFFFU || rz_c != rz_p) {
+            lv_color_t rc = (rz_c == 2U) ? lv_color_hex(0xFF2244)
+                          : (rz_c == 1U) ? lv_color_hex(0xFFB800)
+                          : lv_color_hex(0x00D4FF);
+            lv_obj_set_style_bg_color(s_wot_bar_rpm, rc, LV_PART_INDICATOR);
+        }
+        s_wot_prev_bar_rpm = data->rpm;
+    }
+    {
+        int32_t tv_c = (int32_t)(data->throttle_pct + 0.5f);
+        if (tv_c < 0) tv_c = 0;
+        if (tv_c > 100) tv_c = 100;
+        if (s_wot_bar_tps && (force || tv_c != s_wot_prev_bar_tps)) {
+            lv_bar_set_value(s_wot_bar_tps, tv_c, LV_ANIM_OFF);
+            s_wot_prev_bar_tps = tv_c;
+        }
+    }
+
+    /* Throttle WOT numeric text labels to 15 Hz (66 ms) while keeping RPM/TPS bars at 30 fps (33 ms) */
+    {
+        uint32_t now_txt = lv_tick_get();
+        if (!force && s_text_tick_valid && ((uint32_t)(now_txt - s_last_text_tick) < 66U)) {
+            s_last_render_tick = now_txt;
+            s_last_render_tick_valid = true;
+            return;
+        }
+        s_last_text_tick = now_txt;
+        s_text_tick_valid = true;
+    }
+
     /* 1. Status badge, timer & button state (diff-guarded) */
     int32_t post10_c = (int32_t)(data->wot_post_remain_s * 10.0f + 0.5f);
     int32_t post10_p = (int32_t)(p->wot_post_remain_s * 10.0f + 0.5f);
@@ -6652,22 +6728,10 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
         }
     }
 
-    /* 2. Left Column: RPM, TPS, GEAR, PEAKS (diff-guarded) */
+    /* 2. Left Column: RPM, TPS, GEAR, PEAKS text (15 Hz, diff-guarded) */
     if (s_wot_lbl_rpm && (force || data->rpm != p->rpm)) {
         snprintf(buf, sizeof(buf), "%u", (unsigned)data->rpm);
         lv_label_set_text(s_wot_lbl_rpm, buf);
-    }
-    if (s_wot_bar_rpm && (force || data->rpm != p->rpm)) {
-        int32_t rv = (data->rpm > 8000U) ? 8000 : (int32_t)data->rpm;
-        lv_bar_set_value(s_wot_bar_rpm, rv, LV_ANIM_OFF);
-        uint8_t rz_c = (data->rpm >= 7000U) ? 2U : (data->rpm >= 5500U) ? 1U : 0U;
-        uint8_t rz_p = (p->rpm >= 7000U) ? 2U : (p->rpm >= 5500U) ? 1U : 0U;
-        if (force || rz_c != rz_p) {
-            lv_color_t rc = (rz_c == 2U) ? lv_color_hex(0xFF2244)
-                          : (rz_c == 1U) ? lv_color_hex(0xFFB800)
-                          : lv_color_hex(0x00D4FF);
-            lv_obj_set_style_bg_color(s_wot_bar_rpm, rc, LV_PART_INDICATOR);
-        }
     }
     int32_t tps10_c = (int32_t)(data->throttle_pct * 10.0f + 0.5f);
     int32_t tps10_p = (int32_t)(p->throttle_pct * 10.0f + 0.5f);
@@ -6679,15 +6743,6 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
         if (force || hi_c != hi_p) {
             lv_obj_set_style_text_color(s_wot_lbl_tps, hi_c ? lv_color_hex(0x00E676) : lv_color_hex(0xFFFFFF), 0);
         }
-    }
-    int32_t tv_c = (int32_t)(data->throttle_pct + 0.5f);
-    int32_t tv_p = (int32_t)(p->throttle_pct + 0.5f);
-    if (tv_c < 0) tv_c = 0;
-    if (tv_c > 100) tv_c = 100;
-    if (tv_p < 0) tv_p = 0;
-    if (tv_p > 100) tv_p = 100;
-    if (s_wot_bar_tps && (force || tv_c != tv_p)) {
-        lv_bar_set_value(s_wot_bar_tps, tv_c, LV_ANIM_OFF);
     }
     if (s_wot_lbl_gear && (force || data->gear != p->gear)) {
         if (data->gear >= 1U && data->gear <= 6U) {
@@ -6877,11 +6932,11 @@ void gt86_ui_43_update(const gt86_telemetry_43_t *data)
         s_tile_switch_cooldown = false;
     }
 
-    /* Cap live gauge UI updates to ~33 Hz (30 ms, matching CONFIG_LV_DEF_REFR_PERIOD=30 & 16MHz PCLK) */
+    /* Cap live gauge UI render loop to 30 fps (33 ms, matching CONFIG_LV_DEF_REFR_PERIOD=33) */
     bool has_prev = (active_tile == GT86_TILE_TRACK) ? s_track_has_prev_rendered
                   : (active_tile == GT86_TILE_WOT)   ? s_wot_has_prev
                   : s_has_prev_rendered;
-    if (has_prev && s_last_render_tick_valid && lv_tick_elaps(s_last_render_tick) < 30U) {
+    if (has_prev && s_last_render_tick_valid && lv_tick_elaps(s_last_render_tick) < 33U) {
         return;
     }
 

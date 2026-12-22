@@ -27,7 +27,10 @@ static const char *TAG = "gt86_trip_fuel";
 #define GT86_TRIP_NVS_MAGIC              0x86545250  /* "86TRP" */
 #define GT86_TRIP_NVS_VERSION            1
 
-#define DEFAULT_TANK_CAPACITY_L          50.0f       /* GT86/BRZ 50L Fuel Tank */
+#define DEFAULT_TANK_CAPACITY_L          47.5f       /* GT86/BRZ usable sender span (0..95 raw = 0..47.5L) */
+#define FUEL_RAW_FULL_PCT                95.0f       /* GT86 ZN6 full-tank raw saturation (95..98% -> 100%) */
+#define FUEL_FILTER_TAU_S                120.0f      /* Heavy 120s EMA anti-slosh damping */
+#define FUEL_MAX_SLEW_PCT_PER_S          0.025f      /* Max +/-1.5% per minute while moving */
 #define DEFAULT_DISPLACEMENT_L           2.0f        /* Subaru FA20 1998cc */
 #define DEFAULT_CAUTION_FUEL_PCT         20.0f       /* Caution <= 20% */
 #define DEFAULT_DANGER_FUEL_PCT          10.0f       /* Danger <= 10% */
@@ -133,11 +136,47 @@ static void update_dte_range_locked(int64_t now_us, bool force)
         (now_us - s_ctx.last_dte_update_us) < 60000000LL) {
         return;
     }
-    s_ctx.telemetry.range_km = (s_ctx.telemetry.fuel_level_pct <= 0.5f)
+    float target_km = (s_ctx.telemetry.fuel_level_pct <= 0.5f)
         ? 0.0f
         : clampf(s_ctx.dte_fuel_l * s_ctx.dte_avg_kml, 0.0f, 999.0f);
+    if (force || !s_ctx.dte_range_valid || s_ctx.telemetry.range_km <= 0.5f ||
+        target_km <= 0.5f || fabsf(target_km - s_ctx.telemetry.range_km) > 40.0f) {
+        s_ctx.telemetry.range_km = target_km;
+    } else {
+        /* Blend 30% toward sensor target every 60s while preserving smooth distance deduction */
+        s_ctx.telemetry.range_km = clampf(0.30f * target_km + 0.70f * s_ctx.telemetry.range_km, 0.0f, 999.0f);
+    }
     s_ctx.last_dte_update_us = now_us;
     s_ctx.dte_range_valid = true;
+}
+
+static float apply_fuel_filter_and_cal_locked(float raw_fuel_pct, int64_t now_us, bool *out_snapped)
+{
+    /* Option A calibration: map GT86 usable sender span (0..95%) to display 0..100% */
+    float cal_pct = clampf((raw_fuel_pct / FUEL_RAW_FULL_PCT) * 100.0f, 0.0f, 100.0f);
+    float fuel_dt_s = (s_ctx.last_fuel_update_us > 0)
+        ? clampf((float)(now_us - s_ctx.last_fuel_update_us) / 1000000.0f, 0.05f, 10.0f)
+        : 1.0f;
+    s_ctx.last_fuel_update_us = now_us;
+
+    bool snapped = false;
+    if (!s_ctx.fuel_pct_filter_init ||
+        (s_ctx.telemetry.speed_kmh < 1.5f && (cal_pct - s_ctx.fuel_pct_filtered) >= 10.0f)) {
+        s_ctx.fuel_pct_filtered    = cal_pct;
+        s_ctx.fuel_pct_filter_init = true;
+        snapped = true;
+    } else {
+        /* 120s EMA + strict slew-rate limiter (+/-1.5%/min) to eliminate saddle-tank slosh */
+        float alpha = clampf(fuel_dt_s / (FUEL_FILTER_TAU_S + fuel_dt_s), 0.001f, 0.08f);
+        float delta = alpha * (cal_pct - s_ctx.fuel_pct_filtered);
+        float max_step = FUEL_MAX_SLEW_PCT_PER_S * fuel_dt_s;
+        delta = clampf(delta, -max_step, max_step);
+        s_ctx.fuel_pct_filtered = clampf(s_ctx.fuel_pct_filtered + delta, 0.0f, 100.0f);
+    }
+    if (out_snapped) {
+        *out_snapped = snapped;
+    }
+    return cal_pct;
 }
 
 static inline uint16_t read_uint16_le(const uint8_t *buf)
@@ -362,8 +401,9 @@ static void perform_integration_locked(int64_t now_us, bool *out_need_nvs_save)
 
     /* 3. Numerical Integration of Distance and Consumed Fuel (frozen during Demo / USB simulation) */
     bool demo_frozen = __atomic_load_n(&s_demo_freeze, __ATOMIC_ACQUIRE);
+    float delta_dist_km = 0.0f;
     if (!demo_frozen) {
-        float delta_dist_km = s_ctx.telemetry.speed_kmh * dt_h;
+        delta_dist_km = s_ctx.telemetry.speed_kmh * dt_h;
         float delta_fuel_l  = fuel_rate_lph * dt_h;
         uint32_t inc_drive_s = 0;
         if (s_ctx.telemetry.speed_kmh > 1.0f) {
@@ -395,6 +435,10 @@ static void perform_integration_locked(int64_t now_us, bool *out_need_nvs_save)
     s_ctx.telemetry.active_trip_avg_kml  = s_ctx.telemetry.trip[act].avg_economy_kml;
 
     /* 3b. Trip-independent Distance-to-Empty (DTE / RANGE) Calculation */
+    if (!demo_frozen && delta_dist_km > 0.0f && s_ctx.dte_range_valid && s_ctx.telemetry.range_km > 0.0f) {
+        /* Deduct actual driven distance smoothly; 60s blend below keeps long-term accuracy */
+        s_ctx.telemetry.range_km = clampf(s_ctx.telemetry.range_km - delta_dist_km, 0.0f, 999.0f);
+    }
     if (!demo_frozen && s_ctx.telemetry.speed_kmh > 3.0f && fuel_rate_lph > 0.05f) {
         float dte_alpha = clampf(dt_s / 300.0f, 0.0002f, 0.02f);
         float target_kml = clampf(raw_inst_kml, 3.0f, 22.0f);
@@ -459,8 +503,11 @@ esp_err_t gt86_trip_fuel_init(const gt86_trip_fuel_config_t *config)
     s_ctx.telemetry.warn_fuel           = evaluate_fuel_warning(s_ctx.telemetry.fuel_level_pct, &s_ctx.config);
     s_ctx.telemetry.active_trip         = GT86_TRIP_A;
     s_ctx.dte_avg_kml                   = 10.0f;
-    update_dte_fuel_locked(s_ctx.telemetry.fuel_remaining_l);
-    update_dte_range_locked(esp_timer_get_time(), true);
+    s_ctx.dte_fuel_l                    = 0.0f;
+    s_ctx.dte_fuel_init                 = false;
+    s_ctx.dte_range_valid               = false;
+    s_ctx.last_dte_update_us            = 0;
+    s_ctx.telemetry.range_km            = 0.0f;
 
     /* Initialize NVS Flash Subsystem if needed */
     esp_err_t nvs_err = nvs_flash_init();
@@ -616,7 +663,7 @@ bool gt86_trip_fuel_parse_can(uint32_t can_id, const uint8_t *data, uint8_t dlc)
 
         /* ====================================================================
          * 0x7C8: Combination Meter (Cluster) Mode 21 PID 0x29 Fuel Level
-         * Formula: L = (A * 50) / 100, % = A (0..100%, 1:1 with cluster gauge)
+         * Formula: raw 0..95 -> display 0..100%, usable capacity 47.5 L
          * ==================================================================== */
         case GT86_CAN_ID_METER_RESP: {
             if (dlc >= 4 && (data[0] & 0xF0) == 0x00 &&
@@ -624,27 +671,19 @@ bool gt86_trip_fuel_parse_can(uint32_t can_id, const uint8_t *data, uint8_t dlc)
                 data[2] == GT86_METER_PID_FUEL_LEVEL) {
                 s_ctx.meter_fuel_active = true;
                 float raw_fuel_pct = clampf((float)data[3], 0.0f, 100.0f);
-                float fuel_dt_s = (s_ctx.last_fuel_update_us > 0)
-                    ? ((float)(now_us - s_ctx.last_fuel_update_us) / 1000000.0f)
-                    : 1.0f;
-                s_ctx.last_fuel_update_us = now_us;
-
-                if (!s_ctx.fuel_pct_filter_init ||
-                    (s_ctx.telemetry.speed_kmh < 1.5f && (raw_fuel_pct - s_ctx.fuel_pct_filtered) >= 15.0f)) {
-                    s_ctx.fuel_pct_filtered    = raw_fuel_pct;
-                    s_ctx.fuel_pct_filter_init = true;
-                } else {
-                    float alpha = clampf(fuel_dt_s / (60.0f + fuel_dt_s), 0.002f, 0.25f);
-                    s_ctx.fuel_pct_filtered += alpha * (raw_fuel_pct - s_ctx.fuel_pct_filtered);
-                }
+                bool snapped = false;
+                float fuel_pct = apply_fuel_filter_and_cal_locked(raw_fuel_pct, now_us, &snapped);
 
                 s_ctx.telemetry.fuel_level_pct   = s_ctx.fuel_pct_filtered;
                 s_ctx.telemetry.fuel_remaining_l = (s_ctx.fuel_pct_filtered * s_ctx.config.fuel_tank_capacity_l) / 100.0f;
                 s_ctx.telemetry.warn_fuel        = evaluate_fuel_warning(s_ctx.fuel_pct_filtered, &s_ctx.config);
-                update_dte_fuel_locked(s_ctx.telemetry.fuel_remaining_l);
-                update_dte_range_locked(now_us, false);
-
-                float fuel_pct = raw_fuel_pct;
+                if (snapped) {
+                    s_ctx.dte_fuel_l    = s_ctx.telemetry.fuel_remaining_l;
+                    s_ctx.dte_fuel_init = true;
+                } else {
+                    update_dte_fuel_locked(s_ctx.telemetry.fuel_remaining_l);
+                }
+                update_dte_range_locked(now_us, snapped);
                 if (!s_ctx.refuel_ref_valid) {
                     s_ctx.refuel_ref_pct   = fuel_pct;
                     s_ctx.refuel_ref_valid = true;
@@ -700,26 +739,19 @@ bool gt86_trip_fuel_parse_can(uint32_t can_id, const uint8_t *data, uint8_t dlc)
                 uint8_t pid = data[2];
                 if (pid == GT86_OBD_PID_FUEL_LEVEL && !s_ctx.meter_fuel_active) {
                     float raw_fuel_pct = clampf(((float)data[3] * 100.0f) / 255.0f, 0.0f, 100.0f);
-                    float fuel_dt_s = (s_ctx.last_fuel_update_us > 0)
-                        ? ((float)(now_us - s_ctx.last_fuel_update_us) / 1000000.0f)
-                        : 1.0f;
-                    s_ctx.last_fuel_update_us = now_us;
+                    bool snapped = false;
+                    float fuel_pct = apply_fuel_filter_and_cal_locked(raw_fuel_pct, now_us, &snapped);
 
-                    if (!s_ctx.fuel_pct_filter_init ||
-                        (s_ctx.telemetry.speed_kmh < 1.5f && (raw_fuel_pct - s_ctx.fuel_pct_filtered) >= 15.0f)) {
-                        s_ctx.fuel_pct_filtered    = raw_fuel_pct;
-                        s_ctx.fuel_pct_filter_init = true;
-                    } else {
-                        float alpha = clampf(fuel_dt_s / (60.0f + fuel_dt_s), 0.002f, 0.25f);
-                        s_ctx.fuel_pct_filtered += alpha * (raw_fuel_pct - s_ctx.fuel_pct_filtered);
-                    }
-
-                    float fuel_pct = raw_fuel_pct;
                     s_ctx.telemetry.fuel_level_pct   = s_ctx.fuel_pct_filtered;
                     s_ctx.telemetry.fuel_remaining_l = (s_ctx.fuel_pct_filtered / 100.0f) * s_ctx.config.fuel_tank_capacity_l;
                     s_ctx.telemetry.warn_fuel        = evaluate_fuel_warning(s_ctx.fuel_pct_filtered, &s_ctx.config);
-                    update_dte_fuel_locked(s_ctx.telemetry.fuel_remaining_l);
-                    update_dte_range_locked(now_us, false);
+                    if (snapped) {
+                        s_ctx.dte_fuel_l    = s_ctx.telemetry.fuel_remaining_l;
+                        s_ctx.dte_fuel_init = true;
+                    } else {
+                        update_dte_fuel_locked(s_ctx.telemetry.fuel_remaining_l);
+                    }
+                    update_dte_range_locked(now_us, snapped);
 
                     if (!s_ctx.refuel_ref_valid) {
                         s_ctx.refuel_ref_pct   = fuel_pct;
@@ -943,6 +975,8 @@ esp_err_t gt86_trip_fuel_reset_live(void)
     s_ctx.filter_initialized         = false;
     s_ctx.dte_fuel_l                 = 0.0f;
     s_ctx.dte_fuel_init              = false;
+    s_ctx.dte_range_valid            = false;
+    s_ctx.last_dte_update_us         = 0;
     s_ctx.refuel_ref_valid           = false;
     s_ctx.refuel_cand_since_us       = 0;
     s_ctx.stopped_saved_flag         = false;

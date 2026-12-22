@@ -116,7 +116,7 @@ typedef struct {
  * 6. Configuration Parameters
  * ============================================================================ */
 typedef struct {
-    float    fuel_tank_capacity_l;          /**< Fuel tank capacity (default: 50.0 L for GT86) */
+    float    fuel_tank_capacity_l;          /**< Usable fuel sender capacity (default: 47.5 L for GT86) */
     float    engine_displacement_l;         /**< Engine displacement (default: 2.0 L for FA20) */
     float    fuel_caution_pct;              /**< Caution fuel threshold (default: 20.0 %) */
     float    fuel_danger_pct;               /**< Danger fuel threshold (default: 10.0 %) */
