@@ -263,6 +263,7 @@ typedef struct {
     uint32_t wot_log_count;    /* Saved CSV file count */
     bool     wot_sd_mounted;   /* true=MicroSD, false=Flash fallback */
     bool     wot_wifi_active;  /* true=On-demand Wi-Fi Web UI active */
+    bool     wot_auto_en;      /* true=Auto WOT trigger ON, false=Monitor-only */
     char     wot_filename[48]; /* Active or last saved filename */
     char     wot_status_msg[48]; /* Short status banner */
 } gt86_telemetry_43_t;
@@ -398,6 +399,7 @@ typedef struct {
     gt86_dtc_action_cb_t           on_dtc_read;
     gt86_dtc_action_cb_t           on_dtc_clear;
     gt86_dtc_action_cb_t           on_wot_manual_toggle;
+    gt86_dtc_action_cb_t           on_wot_auto_toggle;
     gt86_dtc_action_cb_t           on_wot_wifi_toggle;
     gt86_dtc_action_cb_t           on_wot_logs_refresh;
     gt86_wot_delete_cb_t           on_wot_log_delete;

@@ -126,7 +126,8 @@ extern "C" {
 #define LCD_PIN_DATA14         41 /* R3 */
 #define LCD_PIN_DATA15         40 /* R4 */
 
-#define LCD_PIN_BK_LIGHT       -1 /* Managed via CH422G EXIO or Backlight PWM */
+#define LCD_PIN_BK_LIGHT       44 /* GPIO 44 (RS485_TXD -> RS485 B terminal -> BL pad hardware PWM) */
+#define LCD_BK_LIGHT_RS485_FB  1  /* Compensate RS485 B (10k/20k RC + ~4V) -> AP3032 FB (0.2V) curve */
 #define LCD_PIN_RST            -1 /* Active Low Reset */
 #endif
 

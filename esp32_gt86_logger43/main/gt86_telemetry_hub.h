@@ -90,6 +90,7 @@ typedef struct {
     uint32_t wot_log_count;
     bool     wot_sd_mounted;
     bool     wot_wifi_active;
+    bool     wot_auto_en;
     char     wot_filename[48];
     char     wot_status_msg[48];
 

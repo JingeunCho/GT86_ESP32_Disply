@@ -101,6 +101,7 @@ static char              s_del_name[48]   = {0};
 
 static gt86_wot_state_t  s_state          = GT86_WOT_STATE_IDLE;
 static bool              s_armed_req      = false;
+static bool              s_auto_trigger_en = true;
 static int64_t           s_last_sample_us = 0;
 static int64_t           s_rec_start_us   = 0;
 static int64_t           s_last_wot_us    = 0;
@@ -572,6 +573,17 @@ void gt86_wot_manual_toggle(void)
     }
 }
 
+void gt86_wot_auto_toggle(void)
+{
+    if (!s_wot_mutex) return;
+
+    if (xSemaphoreTake(s_wot_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_auto_trigger_en = !s_auto_trigger_en;
+        ESP_LOGI(TAG, "WOT auto-trigger %s", s_auto_trigger_en ? "ENABLED" : "DISABLED (Monitor-only)");
+        xSemaphoreGive(s_wot_mutex);
+    }
+}
+
 void gt86_wot_feed_sample(const gt86_telemetry_t *t)
 {
     if (!t || !s_wot_mutex) return;
@@ -644,7 +656,8 @@ void gt86_wot_feed_sample(const gt86_telemetry_t *t)
 
     if (s_state == GT86_WOT_STATE_ARMED) {
         /* Check auto-trigger BEFORE appending to pre-ring so trigger sample is not duplicated */
-        if (t->throttle_pct >= WOT_TRIGGER_TPS_PCT &&
+        if (s_auto_trigger_en &&
+            t->throttle_pct >= WOT_TRIGGER_TPS_PCT &&
             t->rpm >= WOT_TRIGGER_RPM &&
             t->speed_kmh >= WOT_TRIGGER_SPEED_KMH) {
             start_recording_locked(now_us, false);
@@ -713,9 +726,10 @@ void gt86_wot_get_status(gt86_wot_status_t *out)
         out->sample_count = s_rec_count;
         out->actual_hz    = s_actual_hz;
         out->log_count    = s_log_count;
-        out->sd_mounted   = gt86_storage_is_sd();
-        out->wifi_active  = gt86_wifi_web_is_running();
-        out->time_synced  = s_time_synced;
+        out->sd_mounted      = gt86_storage_is_sd();
+        out->wifi_active     = gt86_wifi_web_is_running();
+        out->auto_trigger_en = s_auto_trigger_en;
+        out->time_synced     = s_time_synced;
         memcpy(out->filename, s_cur_filename, sizeof(out->filename));
         out->filename[sizeof(out->filename) - 1] = '\0';
         char winfo[48] = {0};

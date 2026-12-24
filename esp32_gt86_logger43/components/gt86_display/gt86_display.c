@@ -404,7 +404,11 @@ static esp_err_t waveshare_ch422g_set_io_bit(uint8_t bit_mask, bool high)
 #define BACKLIGHT_LEDC_MODE     LEDC_LOW_SPEED_MODE
 #define BACKLIGHT_LEDC_CHANNEL  LEDC_CHANNEL_0
 #define BACKLIGHT_LEDC_DUTY_RES LEDC_TIMER_10_BIT /* 0..1023 (1024 levels) */
+#if defined(LCD_BK_LIGHT_RS485_FB) && (LCD_BK_LIGHT_RS485_FB == 1)
+#define BACKLIGHT_LEDC_FREQ_HZ  2000              /* 2 kHz: smooth through R11(10k)+C11(1uF) 16Hz LPF & SP3485 */
+#else
 #define BACKLIGHT_LEDC_FREQ_HZ  5000              /* 5 kHz flicker-free */
+#endif
 
 static bool s_ledc_initialized = false;
 static int  s_backlight_gpio   = LCD_PIN_BK_LIGHT; /* >= 0 for PWM/GPIO pin, -1 for CH422G EXIO2 */
@@ -438,6 +442,33 @@ static void waveshare_set_backlight_enable(bool enable)
 }
 #endif
 
+static uint32_t backlight_pct_to_duty(uint8_t pct)
+{
+    if (pct >= 100) return 1023U;
+    if (pct == 0)   return 0U;
+#if defined(LCD_BK_LIGHT_RS485_FB) && (LCD_BK_LIGHT_RS485_FB == 1)
+    /* Waveshare 4.3B RS485 B -> BL pad (AP3032 FB) charge-balance compensation:
+     * IO44=HIGH -> SP3485 Hi-Z -> B=0V via R63(10k) (discharge R=20k) -> 100% brightness
+     * IO44=LOW  -> SP3485 drives B~4.0-4.4V (charge R=10k) -> FB >= 0.20V -> 0% brightness
+     * Hardware-calibrated span: remap UI 10..100% onto previous 20..100% effective range
+     * so 10% sits cleanly at minimum visible brightness without blanking out. */
+    float eff_pct = (pct <= 10U)
+        ? 20.0f
+        : (20.0f + ((float)(pct - 10U) * 80.0f) / 90.0f);
+    float target_v = 3.10f * (1.0f - (eff_pct / 100.0f));
+    float r = target_v / 4.0f;
+    if (r < 0.0f) r = 0.0f;
+    if (r > 0.95f) r = 0.95f;
+    float d = (2.0f - 2.0f * r) / (2.0f - r);
+    int32_t duty = (int32_t)(d * 1023.0f + 0.5f);
+    if (duty < 0) duty = 0;
+    if (duty > 1023) duty = 1023;
+    return (uint32_t)duty;
+#else
+    return ((uint32_t)pct * 1023U) / 100U;
+#endif
+}
+
 static void apply_hardware_backlight_duty(uint8_t pct)
 {
     if (pct > 100) pct = 100;
@@ -445,7 +476,7 @@ static void apply_hardware_backlight_duty(uint8_t pct)
 #if defined(LCD_PIN_BK_LIGHT) && (LCD_PIN_BK_LIGHT >= 0)
 #if __has_include("driver/ledc.h")
     if (s_ledc_initialized) {
-        uint32_t duty = ((uint32_t)pct * 1023U) / 100U;
+        uint32_t duty = backlight_pct_to_duty(pct);
         ledc_set_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL, duty);
         ledc_update_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL);
         return;
@@ -502,13 +533,14 @@ static void init_backlight_hardware(void)
             .channel    = BACKLIGHT_LEDC_CHANNEL,
             .intr_type  = LEDC_INTR_DISABLE,
             .timer_sel  = BACKLIGHT_LEDC_TIMER,
-            .duty       = 0,
+            .duty       = 1023, /* Start at 100% brightness until saved setting is applied */
             .hpoint     = 0
         };
         if (ledc_channel_config(&ch_conf) == ESP_OK) {
             ledc_fade_func_install(0);
             s_ledc_initialized = true;
-            ESP_LOGI(TAG, "Backlight hardware LEDC PWM initialized on GPIO %d (5kHz, 10-bit)", s_backlight_gpio);
+            ESP_LOGI(TAG, "Backlight hardware LEDC PWM initialized on GPIO %d (%d Hz, 10-bit)",
+                     s_backlight_gpio, BACKLIGHT_LEDC_FREQ_HZ);
         }
     }
 #endif
@@ -773,6 +805,7 @@ static void on_display_headlights_toggled(bool headlights_on)
 
 __attribute__((weak)) void gt86_app_on_wot_tile_changed(bool active) { (void)active; }
 __attribute__((weak)) void gt86_app_on_wot_manual_toggle(void) {}
+__attribute__((weak)) void gt86_app_on_wot_auto_toggle(void) {}
 __attribute__((weak)) void gt86_app_on_wot_wifi_toggle(void) {}
 __attribute__((weak)) void gt86_app_on_wot_logs_refresh(void) {}
 __attribute__((weak)) void gt86_app_on_wot_log_delete(const char *filename) { (void)filename; }
@@ -793,6 +826,11 @@ static void on_display_tile_changed(uint8_t tile_index)
 static void on_display_wot_manual_toggle(void)
 {
     gt86_app_on_wot_manual_toggle();
+}
+
+static void on_display_wot_auto_toggle(void)
+{
+    gt86_app_on_wot_auto_toggle();
 }
 
 static void on_display_wot_wifi_toggle(void)
@@ -1243,6 +1281,7 @@ esp_err_t gt86_display_init(void)
             .on_dtc_read             = on_display_dtc_read,
             .on_dtc_clear            = on_display_dtc_clear,
             .on_wot_manual_toggle    = on_display_wot_manual_toggle,
+            .on_wot_auto_toggle      = on_display_wot_auto_toggle,
             .on_wot_wifi_toggle      = on_display_wot_wifi_toggle,
             .on_wot_logs_refresh     = on_display_wot_logs_refresh,
             .on_wot_log_delete       = on_display_wot_log_delete,
@@ -1405,7 +1444,7 @@ void gt86_display_set_backlight_fade(uint8_t brightness_pct, uint32_t fade_ms)
 
 #if __has_include("driver/ledc.h")
     if (s_ledc_initialized) {
-        uint32_t target_duty = ((uint32_t)brightness_pct * 1023U) / 100U;
+        uint32_t target_duty = backlight_pct_to_duty(brightness_pct);
         ledc_set_fade_with_time(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL, target_duty, fade_ms);
         ledc_fade_start(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL, LEDC_FADE_NO_WAIT);
     }

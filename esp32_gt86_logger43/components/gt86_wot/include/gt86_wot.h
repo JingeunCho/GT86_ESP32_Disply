@@ -62,6 +62,7 @@ typedef struct {
     uint32_t         log_count;          /* Total saved CSV files in storage */
     bool             sd_mounted;         /* true = MicroSD, false = SPIFFS fallback */
     bool             wifi_active;        /* true = On-demand Wi-Fi SoftAP + Web UI active */
+    bool             auto_trigger_en;    /* true = Auto WOT trigger armed, false = Monitor-only */
     bool             time_synced;        /* true = System clock synced via Web UI */
     char             filename[48];       /* Active or last saved CSV basename */
     char             status_msg[48];     /* Short status banner */
@@ -78,6 +79,11 @@ void gt86_wot_set_armed(bool armed);
  * @brief Manual Start / Stop button handler on Tile (1,1)
  */
 void gt86_wot_manual_toggle(void);
+
+/**
+ * @brief Toggle automatic WOT trigger ON/OFF (Monitor-only mode when OFF)
+ */
+void gt86_wot_auto_toggle(void);
 
 /**
  * @brief Non-blocking requests offloaded to Core 0 WOT worker task (safe from LVGL Core 1 & Telem prio-6)

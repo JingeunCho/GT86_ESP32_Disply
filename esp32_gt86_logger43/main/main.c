@@ -270,6 +270,7 @@ static void gt86_telemetry_task(void *arg)
             hub_state.wot_log_count     = ws.log_count;
             hub_state.wot_sd_mounted    = ws.sd_mounted;
             hub_state.wot_wifi_active   = ws.wifi_active;
+            hub_state.wot_auto_en       = ws.auto_trigger_en;
             memcpy(hub_state.wot_filename, ws.filename, sizeof(hub_state.wot_filename));
             memcpy(hub_state.wot_status_msg, ws.status_msg, sizeof(hub_state.wot_status_msg));
         }
@@ -654,6 +655,11 @@ void gt86_app_on_wot_tile_changed(bool active)
 void gt86_app_on_wot_manual_toggle(void)
 {
     gt86_wot_manual_toggle();
+}
+
+void gt86_app_on_wot_auto_toggle(void)
+{
+    gt86_wot_auto_toggle();
 }
 
 void gt86_app_on_wot_wifi_toggle(void)

@@ -155,6 +155,7 @@ void gt86_hub_sync_to_display(void)
         ui_data.wot_log_count   = s_current_state.wot_log_count;
         ui_data.wot_sd_mounted  = s_current_state.wot_sd_mounted;
         ui_data.wot_wifi_active = s_current_state.wot_wifi_active;
+        ui_data.wot_auto_en     = s_current_state.wot_auto_en;
         memcpy(ui_data.wot_filename, s_current_state.wot_filename, sizeof(ui_data.wot_filename));
         memcpy(ui_data.wot_status_msg, s_current_state.wot_status_msg, sizeof(ui_data.wot_status_msg));
 

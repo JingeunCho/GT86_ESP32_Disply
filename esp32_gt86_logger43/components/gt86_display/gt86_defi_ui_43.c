@@ -352,6 +352,8 @@ static void render_track_tile_43(const gt86_telemetry_43_t *data);
 static lv_obj_t *s_wot_badge       = NULL;
 static lv_obj_t *s_wot_lbl_status  = NULL;
 static lv_obj_t *s_wot_lbl_timer   = NULL;
+static lv_obj_t *s_wot_btn_auto    = NULL;
+static lv_obj_t *s_wot_lbl_auto    = NULL;
 static lv_obj_t *s_wot_lbl_cond    = NULL;
 static lv_obj_t *s_wot_lbl_file    = NULL;
 static lv_obj_t *s_wot_btn_logs    = NULL;
@@ -376,7 +378,16 @@ static lv_obj_t *s_wot_bar_rpm     = NULL;
 static lv_obj_t *s_wot_lbl_tps     = NULL;
 static lv_obj_t *s_wot_bar_tps     = NULL;
 static lv_obj_t *s_wot_lbl_gear    = NULL;
-static lv_obj_t *s_wot_lbl_peak    = NULL;
+static lv_obj_t *s_wot_lbl_whp     = NULL;
+static lv_obj_t *s_wot_lbl_whp_pk  = NULL;
+static lv_obj_t *s_wot_lbl_trq     = NULL;
+static lv_obj_t *s_wot_lbl_trq_pk  = NULL;
+static float     s_wot_peak_whp    = 0.0f;
+static float     s_wot_peak_trq    = 0.0f;
+static int32_t   s_wot_prev_whp    = -1;
+static int32_t   s_wot_prev_trq10  = -1;
+static int32_t   s_wot_prev_pk_whp = -1;
+static int32_t   s_wot_prev_pk_trq10 = -1;
 static lv_obj_t *s_wot_btn_rec     = NULL;
 static lv_obj_t *s_wot_lbl_rec     = NULL;
 static lv_obj_t *s_wot_lbl_iam     = NULL;
@@ -1417,26 +1428,24 @@ static void reset_trip_avg_click_event_cb(lv_event_t *e)
 
 static uint8_t snap_brightness_pct(uint8_t pct)
 {
-    if (pct <= 37U) return 25U;
-    if (pct <= 62U) return 50U;
-    if (pct <= 87U) return 75U;
-    return 100U;
+    uint8_t snapped = (uint8_t)(((pct + 5U) / 10U) * 10U);
+    if (snapped < 10U) snapped = 10U;
+    if (snapped > 100U) snapped = 100U;
+    return snapped;
 }
 
-static uint8_t next_brightness_pct(uint8_t pct)
-{
-    uint8_t cur = snap_brightness_pct(pct);
-    if (cur == 25U) return 50U;
-    if (cur == 50U) return 75U;
-    if (cur == 75U) return 100U;
-    return 25U;
-}
-
-static void brightness_cycle_btn_event_cb(lv_event_t *e)
+static void brightness_step_btn_event_cb(lv_event_t *e)
 {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
 
-    uint8_t next = next_brightness_pct(s_settings.day_brightness);
+    int32_t delta = (int32_t)(intptr_t)lv_event_get_user_data(e);
+    int32_t cur = (int32_t)snap_brightness_pct(s_settings.day_brightness);
+    int32_t next_i = cur + delta;
+    if (next_i < 10) next_i = 10;
+    if (next_i > 100) next_i = 100;
+    uint8_t next = (uint8_t)next_i;
+    if (next == s_settings.day_brightness) return;
+
     s_settings.day_brightness   = next;
     s_settings.night_brightness = next;
     update_day_brightness_label(next);
@@ -2637,6 +2646,12 @@ void gt86_ui_43_init(lv_obj_t *parent)
     s_track_prev_bar_rpm = 0xFFFFU;
     s_wot_prev_bar_rpm = 0xFFFFU;
     s_wot_prev_bar_tps = -1;
+    s_wot_peak_whp = 0.0f;
+    s_wot_peak_trq = 0.0f;
+    s_wot_prev_whp = -1;
+    s_wot_prev_trq10 = -1;
+    s_wot_prev_pk_whp = -1;
+    s_wot_prev_pk_trq10 = -1;
 
     if (s_dt_save_timer != NULL) {
         lv_timer_delete(s_dt_save_timer);
@@ -3361,21 +3376,41 @@ void gt86_ui_43_init(lv_obj_t *parent)
     lv_line_set_points(c1_l1, s_c1_div1, 2);
     lv_obj_set_style_line_color(c1_l1, COLOR_DIVIDER, 0);
 
-    /* 통합 화면 밝기 (25 -> 50 -> 75 -> 100% 순회 버튼) */
-    lv_obj_t *btn_day_cycle = lv_button_create(s_card1);
-    lv_obj_set_pos(btn_day_cycle, UI_SCALE_X(16), UI_SCALE_Y(102));
-    lv_obj_set_size(btn_day_cycle, UI_SCALE_X(248), UI_SCALE_Y(68));
-    lv_obj_add_style(btn_day_cycle, &s_style_action_btn, 0);
-    lv_obj_add_event_cb(btn_day_cycle, brightness_cycle_btn_event_cb, LV_EVENT_CLICKED, NULL);
+    /* 통합 화면 밝기 (10% ~ 100%, 10% 단위 - / + 스텝 버튼) */
+    lv_obj_t *btn_bright_dec = lv_button_create(s_card1);
+    lv_obj_set_pos(btn_bright_dec, UI_SCALE_X(16), UI_SCALE_Y(102));
+    lv_obj_set_size(btn_bright_dec, UI_SCALE_X(68), UI_SCALE_Y(68));
+    lv_obj_add_style(btn_bright_dec, &s_style_action_btn, 0);
+    lv_obj_add_event_cb(btn_bright_dec, brightness_step_btn_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(-10));
 
-    s_lbl_day_val = lv_label_create(btn_day_cycle);
-    lv_obj_center(s_lbl_day_val);
+    lv_obj_t *lbl_bright_dec = lv_label_create(btn_bright_dec);
+    lv_label_set_text(lbl_bright_dec, "-");
+    lv_obj_center(lbl_bright_dec);
+    lv_obj_set_style_text_font(lbl_bright_dec, FONT_VAL_32, 0);
+    lv_obj_set_style_text_color(lbl_bright_dec, COLOR_WARN_NORMAL, 0);
+
+    s_lbl_day_val = lv_label_create(s_card1);
+    lv_obj_set_pos(s_lbl_day_val, UI_SCALE_X(84), UI_SCALE_Y(118));
+    lv_obj_set_width(s_lbl_day_val, UI_SCALE_X(112));
+    lv_obj_set_style_text_align(s_lbl_day_val, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(s_lbl_day_val, FONT_VAL_32, 0);
     lv_obj_set_style_text_color(s_lbl_day_val, COLOR_WARN_CAUTION, 0);
     update_day_brightness_label(s_settings.day_brightness);
 
+    lv_obj_t *btn_bright_inc = lv_button_create(s_card1);
+    lv_obj_set_pos(btn_bright_inc, UI_SCALE_X(196), UI_SCALE_Y(102));
+    lv_obj_set_size(btn_bright_inc, UI_SCALE_X(68), UI_SCALE_Y(68));
+    lv_obj_add_style(btn_bright_inc, &s_style_action_btn, 0);
+    lv_obj_add_event_cb(btn_bright_inc, brightness_step_btn_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(10));
+
+    lv_obj_t *lbl_bright_inc = lv_label_create(btn_bright_inc);
+    lv_label_set_text(lbl_bright_inc, "+");
+    lv_obj_center(lbl_bright_inc);
+    lv_obj_set_style_text_font(lbl_bright_inc, FONT_VAL_32, 0);
+    lv_obj_set_style_text_color(lbl_bright_inc, COLOR_WARN_NORMAL, 0);
+
     lv_obj_t *lbl_bright_hint = lv_label_create(s_card1);
-    lv_label_set_text(lbl_bright_hint, "25 / 50 / 75 / 100%");
+    lv_label_set_text(lbl_bright_hint, "10% ~ 100% (10% step)");
     lv_obj_set_pos(lbl_bright_hint, UI_SCALE_X(16), UI_SCALE_Y(188));
     lv_obj_set_width(lbl_bright_hint, UI_SCALE_X(248));
     lv_obj_set_style_text_align(lbl_bright_hint, LV_TEXT_ALIGN_CENTER, 0);
@@ -5937,6 +5972,24 @@ static void wot_btn_rec_cb(lv_event_t *e)
     }
 }
 
+static void wot_btn_auto_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_callbacks.on_wot_auto_toggle) {
+        s_callbacks.on_wot_auto_toggle();
+    }
+}
+
+static void wot_dyno_reset_cb(lv_event_t *e)
+{
+    (void)e;
+    s_wot_peak_whp      = 0.0f;
+    s_wot_peak_trq      = 0.0f;
+    s_wot_prev_pk_whp   = -1;
+    s_wot_prev_pk_trq10 = -1;
+    s_wot_has_prev      = false;
+}
+
 static void wot_btn_wifi_cb(lv_event_t *e)
 {
     (void)e;
@@ -6366,11 +6419,26 @@ static void create_wot_tile_43(void)
     lv_obj_set_style_text_color(s_wot_lbl_timer, lv_color_hex(0xFFFFFF), 0);
     lv_obj_align(s_wot_lbl_timer, LV_ALIGN_LEFT_MID, UI_SCALE_X(152), 0);
 
+    s_wot_btn_auto = lv_button_create(top);
+    lv_obj_set_size(s_wot_btn_auto, UI_SCALE_X(116), UI_SCALE_Y(34));
+    lv_obj_align(s_wot_btn_auto, LV_ALIGN_LEFT_MID, UI_SCALE_X(244), 0);
+    lv_obj_set_style_radius(s_wot_btn_auto, 4, 0);
+    lv_obj_set_style_bg_color(s_wot_btn_auto, lv_color_hex(0x082B1C), 0);
+    lv_obj_set_style_border_color(s_wot_btn_auto, lv_color_hex(0x00E676), 0);
+    lv_obj_set_style_border_width(s_wot_btn_auto, 1, 0);
+    lv_obj_add_event_cb(s_wot_btn_auto, wot_btn_auto_cb, LV_EVENT_CLICKED, NULL);
+
+    s_wot_lbl_auto = lv_label_create(s_wot_btn_auto);
+    lv_label_set_text(s_wot_lbl_auto, "AUTO: ON");
+    lv_obj_set_style_text_font(s_wot_lbl_auto, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(s_wot_lbl_auto, lv_color_hex(0x00E676), 0);
+    lv_obj_center(s_wot_lbl_auto);
+
     s_wot_lbl_cond = lv_label_create(top);
     lv_label_set_text(s_wot_lbl_cond, "");
     lv_obj_set_style_text_font(s_wot_lbl_cond, GT86_FONT_12, 0);
     lv_obj_set_style_text_color(s_wot_lbl_cond, lv_color_hex(0x8E97A4), 0);
-    lv_obj_align(s_wot_lbl_cond, LV_ALIGN_LEFT_MID, UI_SCALE_X(234), 0);
+    lv_obj_align(s_wot_lbl_cond, LV_ALIGN_LEFT_MID, UI_SCALE_X(370), 0);
 
     s_wot_btn_logs = lv_button_create(top);
     lv_obj_set_size(s_wot_btn_logs, UI_SCALE_X(104), UI_SCALE_Y(34));
@@ -6420,11 +6488,11 @@ static void create_wot_tile_43(void)
     lv_obj_set_style_border_side(left, LV_BORDER_SIDE_RIGHT, 0);
     lv_obj_set_scrollable(left, false);
 
-    /* RPM Box (y: 0..176) */
+    /* RPM Box (y: 0..150) */
     lv_obj_t *rpm_box = lv_obj_create(left);
     lv_obj_remove_style_all(rpm_box);
     lv_obj_set_pos(rpm_box, 0, 0);
-    lv_obj_set_size(rpm_box, UI_SCALE_X(295), UI_SCALE_Y(176));
+    lv_obj_set_size(rpm_box, UI_SCALE_X(295), UI_SCALE_Y(150));
     lv_obj_set_style_border_color(rpm_box, lv_color_hex(0x333333), 0);
     lv_obj_set_style_border_width(rpm_box, 1, 0);
     lv_obj_set_style_border_side(rpm_box, LV_BORDER_SIDE_BOTTOM, 0);
@@ -6434,17 +6502,17 @@ static void create_wot_tile_43(void)
     lv_label_set_text(lbl_rpm_t, "ENGINE RPM");
     lv_obj_set_style_text_font(lbl_rpm_t, GT86_FONT_14, 0);
     lv_obj_set_style_text_color(lbl_rpm_t, lv_color_hex(0xB8C0CC), 0);
-    lv_obj_align(lbl_rpm_t, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(14));
+    lv_obj_align(lbl_rpm_t, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(8));
 
     s_wot_lbl_rpm = lv_label_create(rpm_box);
     lv_label_set_text(s_wot_lbl_rpm, "0");
     lv_obj_set_style_text_font(s_wot_lbl_rpm, &lv_font_montserrat_48, 0);
     lv_obj_set_style_text_color(s_wot_lbl_rpm, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_align(s_wot_lbl_rpm, LV_ALIGN_CENTER, 0, -UI_SCALE_Y(4));
+    lv_obj_align(s_wot_lbl_rpm, LV_ALIGN_CENTER, 0, -UI_SCALE_Y(6));
 
     s_wot_bar_rpm = lv_bar_create(rpm_box);
     lv_obj_set_size(s_wot_bar_rpm, UI_SCALE_X(260), UI_SCALE_Y(14));
-    lv_obj_align(s_wot_bar_rpm, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(26));
+    lv_obj_align(s_wot_bar_rpm, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(24));
     lv_bar_set_range(s_wot_bar_rpm, 0, 8000);
     lv_obj_set_style_radius(s_wot_bar_rpm, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(s_wot_bar_rpm, 0, LV_PART_INDICATOR);
@@ -6458,13 +6526,13 @@ static void create_wot_tile_43(void)
     lv_label_set_text(lbl_rpm_sc, "0         3000        6000        8000");
     lv_obj_set_style_text_font(lbl_rpm_sc, GT86_FONT_12, 0);
     lv_obj_set_style_text_color(lbl_rpm_sc, lv_color_hex(0x666666), 0);
-    lv_obj_align(lbl_rpm_sc, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(6));
+    lv_obj_align(lbl_rpm_sc, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(5));
 
-    /* TPS Box (x: 0..188, y: 176..304) */
+    /* TPS Box (x: 0..188, y: 150..264) */
     lv_obj_t *tps_box = lv_obj_create(left);
     lv_obj_remove_style_all(tps_box);
-    lv_obj_set_pos(tps_box, 0, UI_SCALE_Y(176));
-    lv_obj_set_size(tps_box, UI_SCALE_X(188), UI_SCALE_Y(128));
+    lv_obj_set_pos(tps_box, 0, UI_SCALE_Y(150));
+    lv_obj_set_size(tps_box, UI_SCALE_X(188), UI_SCALE_Y(114));
     lv_obj_set_style_border_color(tps_box, lv_color_hex(0x333333), 0);
     lv_obj_set_style_border_width(tps_box, 1, 0);
     lv_obj_set_style_border_side(tps_box, (lv_border_side_t)(LV_BORDER_SIDE_RIGHT | LV_BORDER_SIDE_BOTTOM), 0);
@@ -6474,7 +6542,7 @@ static void create_wot_tile_43(void)
     lv_label_set_text(lbl_tps_t, "THROTTLE (TPS)");
     lv_obj_set_style_text_font(lbl_tps_t, GT86_FONT_14, 0);
     lv_obj_set_style_text_color(lbl_tps_t, lv_color_hex(0xB8C0CC), 0);
-    lv_obj_align(lbl_tps_t, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(12));
+    lv_obj_align(lbl_tps_t, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(8));
 
     s_wot_lbl_tps = lv_label_create(tps_box);
     lv_label_set_text(s_wot_lbl_tps, "0.0%");
@@ -6484,7 +6552,7 @@ static void create_wot_tile_43(void)
 
     s_wot_bar_tps = lv_bar_create(tps_box);
     lv_obj_set_size(s_wot_bar_tps, UI_SCALE_X(154), UI_SCALE_Y(10));
-    lv_obj_align(s_wot_bar_tps, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(16));
+    lv_obj_align(s_wot_bar_tps, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(14));
     lv_bar_set_range(s_wot_bar_tps, 0, 100);
     lv_obj_set_style_radius(s_wot_bar_tps, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(s_wot_bar_tps, 0, LV_PART_INDICATOR);
@@ -6492,11 +6560,11 @@ static void create_wot_tile_43(void)
     lv_obj_set_style_bg_opa(s_wot_bar_tps, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_wot_bar_tps, lv_color_hex(0x00E676), LV_PART_INDICATOR);
 
-    /* GEAR Box (x: 188..295, y: 176..304) */
+    /* GEAR Box (x: 188..295, y: 150..264) */
     lv_obj_t *gear_box = lv_obj_create(left);
     lv_obj_remove_style_all(gear_box);
-    lv_obj_set_pos(gear_box, UI_SCALE_X(188), UI_SCALE_Y(176));
-    lv_obj_set_size(gear_box, UI_SCALE_X(107), UI_SCALE_Y(128));
+    lv_obj_set_pos(gear_box, UI_SCALE_X(188), UI_SCALE_Y(150));
+    lv_obj_set_size(gear_box, UI_SCALE_X(107), UI_SCALE_Y(114));
     lv_obj_set_style_border_color(gear_box, lv_color_hex(0x333333), 0);
     lv_obj_set_style_border_width(gear_box, 1, 0);
     lv_obj_set_style_border_side(gear_box, LV_BORDER_SIDE_BOTTOM, 0);
@@ -6506,30 +6574,103 @@ static void create_wot_tile_43(void)
     lv_label_set_text(lbl_g_t, "GEAR");
     lv_obj_set_style_text_font(lbl_g_t, GT86_FONT_14, 0);
     lv_obj_set_style_text_color(lbl_g_t, lv_color_hex(0xB8C0CC), 0);
-    lv_obj_align(lbl_g_t, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(12));
+    lv_obj_align(lbl_g_t, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(8));
 
     s_wot_lbl_gear = lv_label_create(gear_box);
     lv_label_set_text(s_wot_lbl_gear, "N");
     lv_obj_set_style_text_font(s_wot_lbl_gear, &lv_font_montserrat_48, 0);
     lv_obj_set_style_text_color(s_wot_lbl_gear, lv_color_hex(0x00D4FF), 0);
-    lv_obj_align(s_wot_lbl_gear, LV_ALIGN_CENTER, 0, UI_SCALE_Y(12));
+    lv_obj_align(s_wot_lbl_gear, LV_ALIGN_CENTER, 0, UI_SCALE_Y(10));
 
-    /* Bottom Control Box (y: 304..424) */
+    /* Virtual Dyno Box: EST. WHP & EST. TRQ (y: 264..358, tap to reset PK) */
+    lv_obj_t *dyno_box = lv_obj_create(left);
+    lv_obj_remove_style_all(dyno_box);
+    lv_obj_set_pos(dyno_box, 0, UI_SCALE_Y(264));
+    lv_obj_set_size(dyno_box, UI_SCALE_X(295), UI_SCALE_Y(94));
+    lv_obj_set_style_bg_color(dyno_box, lv_color_hex(0x05080D), 0);
+    lv_obj_set_style_bg_opa(dyno_box, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(dyno_box, lv_color_hex(0x333333), 0);
+    lv_obj_set_style_border_width(dyno_box, 1, 0);
+    lv_obj_set_style_border_side(dyno_box, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_scrollable(dyno_box, false);
+    lv_obj_set_clickable(dyno_box, true);
+    lv_obj_add_event_cb(dyno_box, wot_dyno_reset_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *whp_half = lv_obj_create(dyno_box);
+    lv_obj_remove_style_all(whp_half);
+    lv_obj_set_pos(whp_half, 0, 0);
+    lv_obj_set_size(whp_half, UI_SCALE_X(147), UI_SCALE_Y(93));
+    lv_obj_set_style_border_color(whp_half, lv_color_hex(0x222832), 0);
+    lv_obj_set_style_border_width(whp_half, 1, 0);
+    lv_obj_set_style_border_side(whp_half, LV_BORDER_SIDE_RIGHT, 0);
+    lv_obj_set_scrollable(whp_half, false);
+    lv_obj_set_clickable(whp_half, false);
+
+    lv_obj_t *lbl_whp_t = lv_label_create(whp_half);
+    lv_label_set_text(lbl_whp_t, "EST. WHP");
+    lv_obj_set_style_text_font(lbl_whp_t, GT86_FONT_12, 0);
+    lv_obj_set_style_text_color(lbl_whp_t, lv_color_hex(0x00D4FF), 0);
+    lv_obj_align(lbl_whp_t, LV_ALIGN_TOP_LEFT, UI_SCALE_X(10), UI_SCALE_Y(8));
+
+    lv_obj_t *lbl_whp_u = lv_label_create(whp_half);
+    lv_label_set_text(lbl_whp_u, "hp");
+    lv_obj_set_style_text_font(lbl_whp_u, GT86_FONT_12, 0);
+    lv_obj_set_style_text_color(lbl_whp_u, lv_color_hex(0x7A828E), 0);
+    lv_obj_align(lbl_whp_u, LV_ALIGN_TOP_RIGHT, -UI_SCALE_X(10), UI_SCALE_Y(8));
+
+    s_wot_lbl_whp = lv_label_create(whp_half);
+    lv_label_set_text(s_wot_lbl_whp, "0");
+    lv_obj_set_style_text_font(s_wot_lbl_whp, GT86_FONT_28, 0);
+    lv_obj_set_style_text_color(s_wot_lbl_whp, lv_color_hex(0x00D4FF), 0);
+    lv_obj_align(s_wot_lbl_whp, LV_ALIGN_CENTER, 0, UI_SCALE_Y(1));
+
+    s_wot_lbl_whp_pk = lv_label_create(whp_half);
+    lv_label_set_text(s_wot_lbl_whp_pk, "PK 0 hp");
+    lv_obj_set_style_text_font(s_wot_lbl_whp_pk, GT86_FONT_12, 0);
+    lv_obj_set_style_text_color(s_wot_lbl_whp_pk, lv_color_hex(0x9BA3AE), 0);
+    lv_obj_align(s_wot_lbl_whp_pk, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(6));
+
+    lv_obj_t *trq_half = lv_obj_create(dyno_box);
+    lv_obj_remove_style_all(trq_half);
+    lv_obj_set_pos(trq_half, UI_SCALE_X(147), 0);
+    lv_obj_set_size(trq_half, UI_SCALE_X(148), UI_SCALE_Y(93));
+    lv_obj_set_scrollable(trq_half, false);
+    lv_obj_set_clickable(trq_half, false);
+
+    lv_obj_t *lbl_trq_t = lv_label_create(trq_half);
+    lv_label_set_text(lbl_trq_t, "EST. TRQ");
+    lv_obj_set_style_text_font(lbl_trq_t, GT86_FONT_12, 0);
+    lv_obj_set_style_text_color(lbl_trq_t, lv_color_hex(0xFFB800), 0);
+    lv_obj_align(lbl_trq_t, LV_ALIGN_TOP_LEFT, UI_SCALE_X(10), UI_SCALE_Y(8));
+
+    lv_obj_t *lbl_trq_u = lv_label_create(trq_half);
+    lv_label_set_text(lbl_trq_u, "kg.m");
+    lv_obj_set_style_text_font(lbl_trq_u, GT86_FONT_12, 0);
+    lv_obj_set_style_text_color(lbl_trq_u, lv_color_hex(0x7A828E), 0);
+    lv_obj_align(lbl_trq_u, LV_ALIGN_TOP_RIGHT, -UI_SCALE_X(10), UI_SCALE_Y(8));
+
+    s_wot_lbl_trq = lv_label_create(trq_half);
+    lv_label_set_text(s_wot_lbl_trq, "0.0");
+    lv_obj_set_style_text_font(s_wot_lbl_trq, GT86_FONT_28, 0);
+    lv_obj_set_style_text_color(s_wot_lbl_trq, lv_color_hex(0xFFB800), 0);
+    lv_obj_align(s_wot_lbl_trq, LV_ALIGN_CENTER, 0, UI_SCALE_Y(1));
+
+    s_wot_lbl_trq_pk = lv_label_create(trq_half);
+    lv_label_set_text(s_wot_lbl_trq_pk, "PK 0.0 kg.m");
+    lv_obj_set_style_text_font(s_wot_lbl_trq_pk, GT86_FONT_12, 0);
+    lv_obj_set_style_text_color(s_wot_lbl_trq_pk, lv_color_hex(0x9BA3AE), 0);
+    lv_obj_align(s_wot_lbl_trq_pk, LV_ALIGN_BOTTOM_MID, 0, -UI_SCALE_Y(6));
+
+    /* Bottom Control Box (y: 358..424) */
     lv_obj_t *bot = lv_obj_create(left);
     lv_obj_remove_style_all(bot);
-    lv_obj_set_pos(bot, 0, UI_SCALE_Y(304));
-    lv_obj_set_size(bot, UI_SCALE_X(295), UI_SCALE_Y(120));
+    lv_obj_set_pos(bot, 0, UI_SCALE_Y(358));
+    lv_obj_set_size(bot, UI_SCALE_X(295), UI_SCALE_Y(66));
     lv_obj_set_scrollable(bot, false);
-
-    s_wot_lbl_peak = lv_label_create(bot);
-    lv_label_set_text(s_wot_lbl_peak, "PEAK: -- rpm | -- g/s");
-    lv_obj_set_style_text_font(s_wot_lbl_peak, GT86_FONT_14, 0);
-    lv_obj_set_style_text_color(s_wot_lbl_peak, lv_color_hex(0xC8D0DC), 0);
-    lv_obj_align(s_wot_lbl_peak, LV_ALIGN_TOP_MID, 0, UI_SCALE_Y(14));
 
     s_wot_btn_rec = lv_button_create(bot);
     lv_obj_set_size(s_wot_btn_rec, UI_SCALE_X(172), UI_SCALE_Y(46));
-    lv_obj_align(s_wot_btn_rec, LV_ALIGN_BOTTOM_LEFT, UI_SCALE_X(14), -UI_SCALE_Y(16));
+    lv_obj_align(s_wot_btn_rec, LV_ALIGN_LEFT_MID, UI_SCALE_X(14), 0);
     lv_obj_set_style_radius(s_wot_btn_rec, 4, 0);
     lv_obj_set_style_bg_color(s_wot_btn_rec, lv_color_hex(0x0A1F2A), 0);
     lv_obj_set_style_border_color(s_wot_btn_rec, lv_color_hex(0x00D4FF), 0);
@@ -6544,7 +6685,7 @@ static void create_wot_tile_43(void)
 
     lv_obj_t *btn_main = lv_button_create(bot);
     lv_obj_set_size(btn_main, UI_SCALE_X(88), UI_SCALE_Y(46));
-    lv_obj_align(btn_main, LV_ALIGN_BOTTOM_RIGHT, -UI_SCALE_X(14), -UI_SCALE_Y(16));
+    lv_obj_align(btn_main, LV_ALIGN_RIGHT_MID, -UI_SCALE_X(14), 0);
     lv_obj_set_style_radius(btn_main, 4, 0);
     lv_obj_set_style_bg_color(btn_main, lv_color_hex(0x111111), 0);
     lv_obj_set_style_border_color(btn_main, lv_color_hex(0x444444), 0);
@@ -6634,7 +6775,8 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
     int32_t post10_c = (int32_t)(data->wot_post_remain_s * 10.0f + 0.5f);
     int32_t post10_p = (int32_t)(p->wot_post_remain_s * 10.0f + 0.5f);
     if (s_wot_badge && s_wot_lbl_status &&
-        (force || data->wot_state != p->wot_state || (data->wot_state == 3 && post10_c != post10_p))) {
+        (force || data->wot_state != p->wot_state || data->wot_auto_en != p->wot_auto_en ||
+         (data->wot_state == 3 && post10_c != post10_p))) {
         if (data->wot_state == 2) { /* REC */
             lv_obj_set_style_bg_color(s_wot_badge, lv_color_hex(0xFF2244), 0);
             lv_obj_set_style_border_color(s_wot_badge, lv_color_hex(0xFF2244), 0);
@@ -6656,11 +6798,30 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
             lv_obj_set_style_border_color(s_wot_badge, lv_color_hex(0x00E676), 0);
             lv_obj_set_style_text_color(s_wot_lbl_status, lv_color_hex(0x000000), 0);
             lv_label_set_text(s_wot_lbl_status, "SAVED OK");
+        } else if (!data->wot_auto_en) { /* MONITOR (AUTO OFF) */
+            lv_obj_set_style_bg_color(s_wot_badge, lv_color_hex(0x141923), 0);
+            lv_obj_set_style_border_color(s_wot_badge, lv_color_hex(0x64748B), 0);
+            lv_obj_set_style_text_color(s_wot_lbl_status, lv_color_hex(0xCBD5E1), 0);
+            lv_label_set_text(s_wot_lbl_status, "MONITOR");
         } else { /* ARMED */
             lv_obj_set_style_bg_color(s_wot_badge, lv_color_hex(0x162230), 0);
             lv_obj_set_style_border_color(s_wot_badge, lv_color_hex(0x00D4FF), 0);
             lv_obj_set_style_text_color(s_wot_lbl_status, lv_color_hex(0x00D4FF), 0);
             lv_label_set_text(s_wot_lbl_status, "ARMED");
+        }
+    }
+
+    if (s_wot_btn_auto && s_wot_lbl_auto && (force || data->wot_auto_en != p->wot_auto_en)) {
+        if (data->wot_auto_en) {
+            lv_obj_set_style_bg_color(s_wot_btn_auto, lv_color_hex(0x082B1C), 0);
+            lv_obj_set_style_border_color(s_wot_btn_auto, lv_color_hex(0x00E676), 0);
+            lv_obj_set_style_text_color(s_wot_lbl_auto, lv_color_hex(0x00E676), 0);
+            lv_label_set_text(s_wot_lbl_auto, "AUTO: ON");
+        } else {
+            lv_obj_set_style_bg_color(s_wot_btn_auto, lv_color_hex(0x161B24), 0);
+            lv_obj_set_style_border_color(s_wot_btn_auto, lv_color_hex(0x555E6E), 0);
+            lv_obj_set_style_text_color(s_wot_lbl_auto, lv_color_hex(0x94A3B8), 0);
+            lv_label_set_text(s_wot_lbl_auto, "AUTO: OFF");
         }
     }
 
@@ -6754,16 +6915,38 @@ static void render_wot_tile_43(const gt86_telemetry_43_t *data)
         }
         lv_label_set_text(s_wot_lbl_gear, buf);
     }
-    int32_t pmaf10_c = (int32_t)(data->wot_peak_maf * 10.0f + 0.5f);
-    int32_t pmaf10_p = (int32_t)(p->wot_peak_maf * 10.0f + 0.5f);
-    if (s_wot_lbl_peak && (force || data->wot_peak_rpm != p->wot_peak_rpm || pmaf10_c != pmaf10_p)) {
-        if (data->wot_peak_rpm > 0U) {
-            snprintf(buf, sizeof(buf), "PEAK: %u rpm | %.1f g/s",
-                     (unsigned)data->wot_peak_rpm, data->wot_peak_maf);
-        } else {
-            snprintf(buf, sizeof(buf), "PEAK: -- rpm | -- g/s");
+    /* 2b. Live Virtual Dyno Estimation (Method A: MAF-based WHP & TRQ, 15 Hz diff-guarded) */
+    {
+        float est_whp = (data->maf_gps > 0.0f) ? (data->maf_gps * 1.0f) : 0.0f;
+        float est_trq = (data->rpm >= 800U && est_whp > 0.0f) ? ((est_whp * 716.2f) / (float)data->rpm) : 0.0f;
+        if (est_whp > s_wot_peak_whp) s_wot_peak_whp = est_whp;
+        if (est_trq > s_wot_peak_trq) s_wot_peak_trq = est_trq;
+
+        int32_t whp_i    = (int32_t)(est_whp + 0.5f);
+        int32_t trq10_i  = (int32_t)(est_trq * 10.0f + 0.5f);
+        int32_t pk_whp_i = (int32_t)(s_wot_peak_whp + 0.5f);
+        int32_t pk_trq10 = (int32_t)(s_wot_peak_trq * 10.0f + 0.5f);
+
+        if (s_wot_lbl_whp && (force || whp_i != s_wot_prev_whp)) {
+            snprintf(buf, sizeof(buf), "%ld", (long)whp_i);
+            lv_label_set_text(s_wot_lbl_whp, buf);
+            s_wot_prev_whp = whp_i;
         }
-        lv_label_set_text(s_wot_lbl_peak, buf);
+        if (s_wot_lbl_whp_pk && (force || pk_whp_i != s_wot_prev_pk_whp)) {
+            snprintf(buf, sizeof(buf), "PK %ld hp", (long)pk_whp_i);
+            lv_label_set_text(s_wot_lbl_whp_pk, buf);
+            s_wot_prev_pk_whp = pk_whp_i;
+        }
+        if (s_wot_lbl_trq && (force || trq10_i != s_wot_prev_trq10)) {
+            snprintf(buf, sizeof(buf), "%.1f", (float)trq10_i * 0.1f);
+            lv_label_set_text(s_wot_lbl_trq, buf);
+            s_wot_prev_trq10 = trq10_i;
+        }
+        if (s_wot_lbl_trq_pk && (force || pk_trq10 != s_wot_prev_pk_trq10)) {
+            snprintf(buf, sizeof(buf), "PK %.1f kg.m", (float)pk_trq10 * 0.1f);
+            lv_label_set_text(s_wot_lbl_trq_pk, buf);
+            s_wot_prev_pk_trq10 = pk_trq10;
+        }
     }
 
     /* 3. Right 3x4 Telemetry Grid (diff-guarded) */
