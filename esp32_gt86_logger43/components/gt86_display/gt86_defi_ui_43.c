@@ -373,6 +373,32 @@ static lv_obj_t *s_wot_ov_r_size[6]= {0};
 static lv_obj_t *s_wot_ov_r_del[6] = {0};
 static gt86_ui_wot_log_list_t s_wot_log_list = {0};
 static uint8_t   s_wot_log_page    = 0;
+
+/* Dedicated Passive CAN Sniffer Overlay (800x480, ASCII-only) */
+static lv_obj_t *s_sniffer_overlay      = NULL;
+static lv_obj_t *s_snif_badge_bg        = NULL;
+static lv_obj_t *s_snif_badge_lbl       = NULL;
+static lv_obj_t *s_snif_btn_filter      = NULL;
+static lv_obj_t *s_snif_lbl_filter      = NULL;
+static lv_obj_t *s_snif_btn_fmt         = NULL;
+static lv_obj_t *s_snif_lbl_fmt         = NULL;
+static lv_obj_t *s_snif_btn_rec         = NULL;
+static lv_obj_t *s_snif_lbl_rec         = NULL;
+static lv_obj_t *s_snif_val_fps         = NULL;
+static lv_obj_t *s_snif_sub_rx          = NULL;
+static lv_obj_t *s_snif_val_saved       = NULL;
+static lv_obj_t *s_snif_sub_elapsed     = NULL;
+static lv_obj_t *s_snif_val_dropped     = NULL;
+static lv_obj_t *s_snif_val_size        = NULL;
+static lv_obj_t *s_snif_sub_status      = NULL;
+static lv_obj_t *s_snif_lbl_file        = NULL;
+static lv_obj_t *s_snif_lbl_sd          = NULL;
+static uint8_t   s_snif_filter_mode     = 0;
+static uint8_t   s_snif_format_mode     = 0;
+static bool      s_snif_recording       = false;
+static bool      s_snif_active          = false;
+static bool      s_snif_busy            = false;
+static void sniffer_open_btn_cb(lv_event_t *e);
 static lv_obj_t *s_wot_lbl_rpm     = NULL;
 static lv_obj_t *s_wot_bar_rpm     = NULL;
 static lv_obj_t *s_wot_lbl_tps     = NULL;
@@ -1462,6 +1488,9 @@ static void tileview_gesture_event_cb(lv_event_t *e)
         return;
     }
     if (s_wot_logs_overlay && !lv_obj_is_hidden(s_wot_logs_overlay)) {
+        return;
+    }
+    if (s_sniffer_overlay && !lv_obj_is_hidden(s_sniffer_overlay)) {
         return;
     }
     lv_indev_t *indev = lv_indev_active();
@@ -2673,6 +2702,10 @@ void gt86_ui_43_init(lv_obj_t *parent)
         lv_obj_delete(s_dtc_overlay);
         s_dtc_overlay = NULL;
     }
+    if (s_sniffer_overlay != NULL) {
+        lv_obj_delete(s_sniffer_overlay);
+        s_sniffer_overlay = NULL;
+    }
 
     /* Reset widget pointers */
     memset(s_vbars, 0, sizeof(s_vbars));
@@ -2792,6 +2825,27 @@ void gt86_ui_43_init(lv_obj_t *parent)
     s_card4_ext = NULL;
     s_btn_replay_ceremony = NULL;
     s_dtc_overlay = NULL;
+    s_sniffer_overlay = NULL;
+    s_snif_badge_bg = NULL;
+    s_snif_badge_lbl = NULL;
+    s_snif_btn_filter = NULL;
+    s_snif_lbl_filter = NULL;
+    s_snif_btn_fmt = NULL;
+    s_snif_lbl_fmt = NULL;
+    s_snif_btn_rec = NULL;
+    s_snif_lbl_rec = NULL;
+    s_snif_val_fps = NULL;
+    s_snif_sub_rx = NULL;
+    s_snif_val_saved = NULL;
+    s_snif_sub_elapsed = NULL;
+    s_snif_val_dropped = NULL;
+    s_snif_val_size = NULL;
+    s_snif_sub_status = NULL;
+    s_snif_lbl_file = NULL;
+    s_snif_lbl_sd = NULL;
+    s_snif_recording = false;
+    s_snif_active = false;
+    s_snif_busy = false;
     s_dtc_status_pill = NULL;
     s_dtc_status_lbl = NULL;
     memset(s_dtc_row, 0, sizeof(s_dtc_row));
@@ -3615,8 +3669,8 @@ void gt86_ui_43_init(lv_obj_t *parent)
 
     {
         lv_obj_t *btn_dtc = lv_button_create(s_card4);
-        lv_obj_set_pos(btn_dtc, UI_SCALE_X(16), UI_SCALE_Y(56));
-        lv_obj_set_size(btn_dtc, UI_SCALE_X(229), UI_SCALE_Y(64));
+        lv_obj_set_pos(btn_dtc, UI_SCALE_X(16), UI_SCALE_Y(48));
+        lv_obj_set_size(btn_dtc, UI_SCALE_X(229), UI_SCALE_Y(42));
         lv_obj_set_style_bg_color(btn_dtc, lv_color_hex(0x071E26), 0);
         lv_obj_set_style_bg_color(btn_dtc, lv_color_hex(0x0D3442), LV_STATE_PRESSED);
         lv_obj_set_style_bg_opa(btn_dtc, LV_OPA_COVER, 0);
@@ -3629,9 +3683,28 @@ void gt86_ui_43_init(lv_obj_t *parent)
 
         lv_obj_t *lbl_dtc = lv_label_create(btn_dtc);
         lv_label_set_text(lbl_dtc, "고장코드 진단 (DTC)");
-        lv_obj_set_style_text_font(lbl_dtc, FONT_KOR_18, 0);
+        lv_obj_set_style_text_font(lbl_dtc, FONT_KOR_14, 0);
         lv_obj_set_style_text_color(lbl_dtc, COLOR_ACCENT_CYAN, 0);
         lv_obj_center(lbl_dtc);
+
+        lv_obj_t *btn_snif = lv_button_create(s_card4);
+        lv_obj_set_pos(btn_snif, UI_SCALE_X(16), UI_SCALE_Y(96));
+        lv_obj_set_size(btn_snif, UI_SCALE_X(229), UI_SCALE_Y(42));
+        lv_obj_set_style_bg_color(btn_snif, lv_color_hex(0x0B2214), 0);
+        lv_obj_set_style_bg_color(btn_snif, lv_color_hex(0x133A22), LV_STATE_PRESSED);
+        lv_obj_set_style_bg_opa(btn_snif, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(btn_snif, COLOR_ACCENT_GREEN, 0);
+        lv_obj_set_style_border_width(btn_snif, 1, 0);
+        lv_obj_set_style_radius(btn_snif, 6, 0);
+        lv_obj_set_style_shadow_width(btn_snif, 0, 0);
+        lv_obj_set_style_pad_all(btn_snif, 0, 0);
+        lv_obj_add_event_cb(btn_snif, sniffer_open_btn_cb, LV_EVENT_CLICKED, NULL);
+
+        lv_obj_t *lbl_snif = lv_label_create(btn_snif);
+        lv_label_set_text(lbl_snif, "CAN SNIFFER");
+        lv_obj_set_style_text_font(lbl_snif, GT86_FONT_16, 0);
+        lv_obj_set_style_text_color(lbl_snif, COLOR_ACCENT_GREEN, 0);
+        lv_obj_center(lbl_snif);
     }
 
     s_card4_ext = lv_obj_create(s_tile_settings);
@@ -6341,6 +6414,426 @@ void gt86_ui_43_set_wot_log_list(const gt86_ui_wot_log_list_t *list)
     wot_logs_update_wifi_ui(list->wifi_active, list->wifi_info);
 }
 
+/* ============================================================================
+ * Dedicated Passive CAN Sniffer Overlay (800x480, TWAI_MODE_LISTEN_ONLY)
+ * ============================================================================ */
+
+static void sniffer_exit_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_sniffer_overlay) {
+        lv_obj_set_hidden(s_sniffer_overlay, true);
+    }
+    if (s_callbacks.on_sniffer_exit) {
+        s_callbacks.on_sniffer_exit();
+    }
+}
+
+static void sniffer_filter_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_snif_recording || !s_snif_active || s_snif_busy) return;
+    s_snif_filter_mode = (s_snif_filter_mode == 0U) ? 1U : 0U;
+    if (s_snif_lbl_filter) {
+        lv_label_set_text(s_snif_lbl_filter,
+                          (s_snif_filter_mode == 0U) ? "FILTER: ALL" : "FILTER: DIAG 0x7xx");
+    }
+    if (s_callbacks.on_sniffer_filter_changed) {
+        s_callbacks.on_sniffer_filter_changed(s_snif_filter_mode);
+    }
+}
+
+static void sniffer_fmt_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_snif_recording || !s_snif_active || s_snif_busy) return;
+    s_snif_format_mode = (s_snif_format_mode == 0U) ? 1U : 0U;
+    if (s_snif_lbl_fmt) {
+        lv_label_set_text(s_snif_lbl_fmt,
+                          (s_snif_format_mode == 0U) ? "FMT: CSV" : "FMT: CANDUMP");
+    }
+    if (s_callbacks.on_sniffer_format_changed) {
+        s_callbacks.on_sniffer_format_changed(s_snif_format_mode);
+    }
+}
+
+static void sniffer_rec_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!s_snif_active || s_snif_busy) return;
+    if (s_callbacks.on_sniffer_rec_toggle) {
+        s_callbacks.on_sniffer_rec_toggle();
+    }
+}
+
+static lv_obj_t *sniffer_create_stat_card(lv_obj_t *parent, int32_t x, int32_t y,
+                                          int32_t w, int32_t h, const char *title,
+                                          const char *init_val, lv_color_t val_col,
+                                          lv_obj_t **out_val, const char *init_sub,
+                                          lv_obj_t **out_sub)
+{
+    lv_obj_t *card = lv_obj_create(parent);
+    lv_obj_remove_style_all(card);
+    lv_obj_set_pos(card, UI_SCALE_X(x), UI_SCALE_Y(y));
+    lv_obj_set_size(card, UI_SCALE_X(w), UI_SCALE_Y(h));
+    lv_obj_set_style_bg_color(card, lv_color_hex(0x0B0F17), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(card, lv_color_hex(0x283242), 0);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_radius(card, 6, 0);
+    lv_obj_set_scrollable(card, false);
+
+    lv_obj_t *lt = lv_label_create(card);
+    lv_label_set_text(lt, title);
+    lv_obj_set_pos(lt, UI_SCALE_X(14), UI_SCALE_Y(8));
+    lv_obj_set_style_text_font(lt, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(lt, lv_color_hex(0x8E97A4), 0);
+
+    lv_obj_t *lv = lv_label_create(card);
+    lv_label_set_text(lv, init_val);
+    lv_obj_set_pos(lv, UI_SCALE_X(14), UI_SCALE_Y(32));
+    lv_obj_set_style_text_font(lv, GT86_FONT_32, 0);
+    lv_obj_set_style_text_color(lv, val_col, 0);
+    if (out_val) *out_val = lv;
+
+    lv_obj_t *ls = lv_label_create(card);
+    lv_label_set_text(ls, init_sub);
+    lv_obj_set_pos(ls, UI_SCALE_X(14), UI_SCALE_Y(72));
+    lv_obj_set_style_text_font(ls, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(ls, lv_color_hex(0x9BA3AE), 0);
+    if (out_sub) *out_sub = ls;
+
+    return card;
+}
+
+static void create_sniffer_overlay_43(void)
+{
+    if (s_sniffer_overlay) return;
+    lv_obj_t *scr = s_tileview ? lv_obj_get_screen(s_tileview) : lv_screen_active();
+
+    s_sniffer_overlay = lv_obj_create(scr);
+    lv_obj_remove_style_all(s_sniffer_overlay);
+    lv_obj_set_pos(s_sniffer_overlay, 0, 0);
+    lv_obj_set_size(s_sniffer_overlay, UI_SCALE_X(800), UI_SCALE_Y(480));
+    lv_obj_set_style_bg_color(s_sniffer_overlay, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(s_sniffer_overlay, LV_OPA_COVER, 0);
+    lv_obj_set_scrollable(s_sniffer_overlay, false);
+    lv_obj_set_gesture_bubble(s_sniffer_overlay, false);
+    lv_obj_set_clickable(s_sniffer_overlay, true);
+    lv_obj_set_hidden(s_sniffer_overlay, true);
+
+    /* 1. Header Bar (y: 0..56) */
+    lv_obj_t *hdr = lv_obj_create(s_sniffer_overlay);
+    lv_obj_remove_style_all(hdr);
+    lv_obj_set_pos(hdr, 0, 0);
+    lv_obj_set_size(hdr, UI_SCALE_X(800), UI_SCALE_Y(56));
+    lv_obj_set_style_bg_color(hdr, lv_color_hex(0x07090D), 0);
+    lv_obj_set_style_bg_opa(hdr, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(hdr, lv_color_hex(0x333333), 0);
+    lv_obj_set_style_border_width(hdr, 1, 0);
+    lv_obj_set_style_border_side(hdr, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_scrollable(hdr, false);
+
+    lv_obj_t *btn_exit = lv_button_create(hdr);
+    lv_obj_set_size(btn_exit, UI_SCALE_X(96), UI_SCALE_Y(36));
+    lv_obj_align(btn_exit, LV_ALIGN_LEFT_MID, UI_SCALE_X(14), 0);
+    lv_obj_set_style_radius(btn_exit, 4, 0);
+    lv_obj_set_style_bg_color(btn_exit, lv_color_hex(0x161B24), 0);
+    lv_obj_set_style_border_color(btn_exit, lv_color_hex(0x444B58), 0);
+    lv_obj_set_style_border_width(btn_exit, 1, 0);
+    lv_obj_set_style_shadow_width(btn_exit, 0, 0);
+    lv_obj_add_event_cb(btn_exit, sniffer_exit_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lbl_exit = lv_label_create(btn_exit);
+    lv_label_set_text(lbl_exit, "< EXIT");
+    lv_obj_set_style_text_font(lbl_exit, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(lbl_exit, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_center(lbl_exit);
+
+    lv_obj_t *lbl_title = lv_label_create(hdr);
+    lv_label_set_text(lbl_title, "PASSIVE CAN SNIFFER (LISTEN-ONLY)");
+    lv_obj_set_style_text_font(lbl_title, GT86_FONT_20, 0);
+    lv_obj_set_style_text_color(lbl_title, lv_color_hex(0x00D4FF), 0);
+    lv_obj_align(lbl_title, LV_ALIGN_LEFT_MID, UI_SCALE_X(126), 0);
+
+    s_snif_badge_bg = lv_obj_create(hdr);
+    lv_obj_remove_style_all(s_snif_badge_bg);
+    lv_obj_set_size(s_snif_badge_bg, UI_SCALE_X(118), UI_SCALE_Y(32));
+    lv_obj_align(s_snif_badge_bg, LV_ALIGN_RIGHT_MID, -UI_SCALE_X(14), 0);
+    lv_obj_set_style_bg_color(s_snif_badge_bg, lv_color_hex(0x0B2618), 0);
+    lv_obj_set_style_bg_opa(s_snif_badge_bg, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_snif_badge_bg, COLOR_ACCENT_GREEN, 0);
+    lv_obj_set_style_border_width(s_snif_badge_bg, 1, 0);
+    lv_obj_set_style_radius(s_snif_badge_bg, 4, 0);
+    lv_obj_set_scrollable(s_snif_badge_bg, false);
+
+    s_snif_badge_lbl = lv_label_create(s_snif_badge_bg);
+    lv_label_set_text(s_snif_badge_lbl, "ZERO-TX");
+    lv_obj_set_style_text_font(s_snif_badge_lbl, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(s_snif_badge_lbl, COLOR_ACCENT_GREEN, 0);
+    lv_obj_center(s_snif_badge_lbl);
+
+    /* 2. Control Row (y: 68..132) */
+    s_snif_btn_filter = lv_button_create(s_sniffer_overlay);
+    lv_obj_set_pos(s_snif_btn_filter, UI_SCALE_X(16), UI_SCALE_Y(70));
+    lv_obj_set_size(s_snif_btn_filter, UI_SCALE_X(230), UI_SCALE_Y(56));
+    lv_obj_set_style_radius(s_snif_btn_filter, 6, 0);
+    lv_obj_set_style_bg_color(s_snif_btn_filter, lv_color_hex(0x111722), 0);
+    lv_obj_set_style_border_color(s_snif_btn_filter, lv_color_hex(0x3B4659), 0);
+    lv_obj_set_style_border_width(s_snif_btn_filter, 1, 0);
+    lv_obj_set_style_shadow_width(s_snif_btn_filter, 0, 0);
+    lv_obj_add_event_cb(s_snif_btn_filter, sniffer_filter_btn_cb, LV_EVENT_CLICKED, NULL);
+    s_snif_lbl_filter = lv_label_create(s_snif_btn_filter);
+    lv_label_set_text(s_snif_lbl_filter, "FILTER: ALL");
+    lv_obj_set_style_text_font(s_snif_lbl_filter, GT86_FONT_16, 0);
+    lv_obj_set_style_text_color(s_snif_lbl_filter, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_center(s_snif_lbl_filter);
+
+    s_snif_btn_fmt = lv_button_create(s_sniffer_overlay);
+    lv_obj_set_pos(s_snif_btn_fmt, UI_SCALE_X(260), UI_SCALE_Y(70));
+    lv_obj_set_size(s_snif_btn_fmt, UI_SCALE_X(230), UI_SCALE_Y(56));
+    lv_obj_set_style_radius(s_snif_btn_fmt, 6, 0);
+    lv_obj_set_style_bg_color(s_snif_btn_fmt, lv_color_hex(0x111722), 0);
+    lv_obj_set_style_border_color(s_snif_btn_fmt, lv_color_hex(0x3B4659), 0);
+    lv_obj_set_style_border_width(s_snif_btn_fmt, 1, 0);
+    lv_obj_set_style_shadow_width(s_snif_btn_fmt, 0, 0);
+    lv_obj_add_event_cb(s_snif_btn_fmt, sniffer_fmt_btn_cb, LV_EVENT_CLICKED, NULL);
+    s_snif_lbl_fmt = lv_label_create(s_snif_btn_fmt);
+    lv_label_set_text(s_snif_lbl_fmt, "FMT: CSV");
+    lv_obj_set_style_text_font(s_snif_lbl_fmt, GT86_FONT_16, 0);
+    lv_obj_set_style_text_color(s_snif_lbl_fmt, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_center(s_snif_lbl_fmt);
+
+    s_snif_btn_rec = lv_button_create(s_sniffer_overlay);
+    lv_obj_set_pos(s_snif_btn_rec, UI_SCALE_X(504), UI_SCALE_Y(70));
+    lv_obj_set_size(s_snif_btn_rec, UI_SCALE_X(280), UI_SCALE_Y(56));
+    lv_obj_set_style_radius(s_snif_btn_rec, 6, 0);
+    lv_obj_set_style_bg_color(s_snif_btn_rec, lv_color_hex(0x0B2E1A), 0);
+    lv_obj_set_style_border_color(s_snif_btn_rec, COLOR_ACCENT_GREEN, 0);
+    lv_obj_set_style_border_width(s_snif_btn_rec, 2, 0);
+    lv_obj_set_style_shadow_width(s_snif_btn_rec, 0, 0);
+    lv_obj_add_event_cb(s_snif_btn_rec, sniffer_rec_btn_cb, LV_EVENT_CLICKED, NULL);
+    s_snif_lbl_rec = lv_label_create(s_snif_btn_rec);
+    lv_label_set_text(s_snif_lbl_rec, "START LOG");
+    lv_obj_set_style_text_font(s_snif_lbl_rec, GT86_FONT_20, 0);
+    lv_obj_set_style_text_color(s_snif_lbl_rec, COLOR_ACCENT_GREEN, 0);
+    lv_obj_center(s_snif_lbl_rec);
+
+    /* 3. Live Stats Grid (2x2 cards, y: 142..356) */
+    sniffer_create_stat_card(s_sniffer_overlay, 16, 142, 378, 100,
+                             "BUS RATE", "0 fps", COLOR_ACCENT_CYAN,
+                             &s_snif_val_fps, "RX TOTAL: 0", &s_snif_sub_rx);
+
+    sniffer_create_stat_card(s_sniffer_overlay, 406, 142, 378, 100,
+                             "SAVED FRAMES", "0", lv_color_hex(0xFFFFFF),
+                             &s_snif_val_saved, "ELAPSED: 00:00", &s_snif_sub_elapsed);
+
+    sniffer_create_stat_card(s_sniffer_overlay, 16, 254, 378, 100,
+                             "DROPPED", "0", COLOR_ACCENT_GREEN,
+                             &s_snif_val_dropped, "PSRAM SPSC RING: 384 KB", NULL);
+
+    sniffer_create_stat_card(s_sniffer_overlay, 406, 254, 378, 100,
+                             "FILE SIZE", "0.0 KB", COLOR_WARN_CAUTION,
+                             &s_snif_val_size, "STATUS: INITIALIZING...", &s_snif_sub_status);
+
+    /* 4. Footer / SD & File Status Panel (y: 368..466) */
+    lv_obj_t *ftr = lv_obj_create(s_sniffer_overlay);
+    lv_obj_remove_style_all(ftr);
+    lv_obj_set_pos(ftr, UI_SCALE_X(16), UI_SCALE_Y(368));
+    lv_obj_set_size(ftr, UI_SCALE_X(768), UI_SCALE_Y(98));
+    lv_obj_set_style_bg_color(ftr, lv_color_hex(0x090D14), 0);
+    lv_obj_set_style_bg_opa(ftr, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ftr, lv_color_hex(0x283242), 0);
+    lv_obj_set_style_border_width(ftr, 1, 0);
+    lv_obj_set_style_radius(ftr, 6, 0);
+    lv_obj_set_scrollable(ftr, false);
+
+    s_snif_lbl_file = lv_label_create(ftr);
+    lv_label_set_text(s_snif_lbl_file, "FILE: (not recording)");
+    lv_obj_set_pos(s_snif_lbl_file, UI_SCALE_X(14), UI_SCALE_Y(10));
+    lv_obj_set_style_text_font(s_snif_lbl_file, GT86_FONT_16, 0);
+    lv_obj_set_style_text_color(s_snif_lbl_file, lv_color_hex(0xFFFFFF), 0);
+
+    s_snif_lbl_sd = lv_label_create(ftr);
+    lv_label_set_text(s_snif_lbl_sd, "SD: Checking...");
+    lv_obj_set_pos(s_snif_lbl_sd, UI_SCALE_X(14), UI_SCALE_Y(38));
+    lv_obj_set_style_text_font(s_snif_lbl_sd, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(s_snif_lbl_sd, COLOR_WARN_CAUTION, 0);
+
+    lv_obj_t *lbl_hint = lv_label_create(ftr);
+    lv_label_set_text(lbl_hint, "/sdcard/canlog/ (Use USB Disk Mode to copy)");
+    lv_obj_set_pos(lbl_hint, UI_SCALE_X(14), UI_SCALE_Y(66));
+    lv_obj_set_style_text_font(lbl_hint, GT86_FONT_14, 0);
+    lv_obj_set_style_text_color(lbl_hint, lv_color_hex(0x8E97A4), 0);
+}
+
+static void sniffer_open_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!s_sniffer_overlay) {
+        create_sniffer_overlay_43();
+    }
+    if (s_sniffer_overlay) {
+        s_snif_active = false;
+        s_snif_busy   = true;
+        lv_obj_set_hidden(s_sniffer_overlay, false);
+        lv_obj_move_foreground(s_sniffer_overlay);
+        if (s_snif_badge_bg && s_snif_badge_lbl) {
+            lv_obj_set_style_bg_color(s_snif_badge_bg, lv_color_hex(0x332200), 0);
+            lv_obj_set_style_border_color(s_snif_badge_bg, COLOR_WARN_CAUTION, 0);
+            lv_obj_set_style_text_color(s_snif_badge_lbl, COLOR_WARN_CAUTION, 0);
+            lv_label_set_text(s_snif_badge_lbl, "BUSY");
+        }
+        if (s_snif_sub_status) {
+            lv_label_set_text(s_snif_sub_status, "STATUS: ENTERING LISTEN-ONLY...");
+        }
+        if (s_callbacks.on_sniffer_enter) {
+            s_callbacks.on_sniffer_enter();
+        }
+    }
+}
+
+void gt86_ui_43_set_sniffer_status(const gt86_ui_sniffer_status_t *st)
+{
+    if (!st || !s_sniffer_overlay) return;
+
+    s_snif_active      = st->active;
+    s_snif_busy        = st->busy;
+    s_snif_recording   = st->recording;
+    s_snif_filter_mode = st->filter_mode;
+    s_snif_format_mode = st->format_mode;
+
+    /* Badge: REC (red), BUSY (amber), ZERO-TX (green, only when active), INACTIVE (red) */
+    if (s_snif_badge_bg && s_snif_badge_lbl) {
+        if (st->recording) {
+            lv_obj_set_style_bg_color(s_snif_badge_bg, lv_color_hex(0x3A0B14), 0);
+            lv_obj_set_style_border_color(s_snif_badge_bg, COLOR_WARN_DANGER, 0);
+            lv_obj_set_style_text_color(s_snif_badge_lbl, COLOR_WARN_DANGER, 0);
+            lv_label_set_text(s_snif_badge_lbl, "REC");
+        } else if (st->busy) {
+            lv_obj_set_style_bg_color(s_snif_badge_bg, lv_color_hex(0x332200), 0);
+            lv_obj_set_style_border_color(s_snif_badge_bg, COLOR_WARN_CAUTION, 0);
+            lv_obj_set_style_text_color(s_snif_badge_lbl, COLOR_WARN_CAUTION, 0);
+            lv_label_set_text(s_snif_badge_lbl, "BUSY");
+        } else if (st->active) {
+            lv_obj_set_style_bg_color(s_snif_badge_bg, lv_color_hex(0x0B2618), 0);
+            lv_obj_set_style_border_color(s_snif_badge_bg, COLOR_ACCENT_GREEN, 0);
+            lv_obj_set_style_text_color(s_snif_badge_lbl, COLOR_ACCENT_GREEN, 0);
+            lv_label_set_text(s_snif_badge_lbl, "ZERO-TX");
+        } else {
+            lv_obj_set_style_bg_color(s_snif_badge_bg, lv_color_hex(0x3A0B14), 0);
+            lv_obj_set_style_border_color(s_snif_badge_bg, COLOR_WARN_DANGER, 0);
+            lv_obj_set_style_text_color(s_snif_badge_lbl, COLOR_WARN_DANGER, 0);
+            lv_label_set_text(s_snif_badge_lbl, "INACTIVE");
+        }
+    }
+
+    /* Filter / Format button disabled & dimmed state when recording or not active */
+    bool opts_disabled = st->recording || !st->active || st->busy;
+    if (s_snif_btn_filter && s_snif_lbl_filter) {
+        lv_label_set_text(s_snif_lbl_filter,
+                          (st->filter_mode == 0U) ? "FILTER: ALL" : "FILTER: DIAG 0x7xx");
+        if (opts_disabled) {
+            lv_obj_add_state(s_snif_btn_filter, LV_STATE_DISABLED);
+            lv_obj_set_style_border_color(s_snif_btn_filter, lv_color_hex(0x232A36), 0);
+            lv_obj_set_style_text_color(s_snif_lbl_filter, lv_color_hex(0x556070), 0);
+        } else {
+            lv_obj_remove_state(s_snif_btn_filter, LV_STATE_DISABLED);
+            lv_obj_set_style_border_color(s_snif_btn_filter, lv_color_hex(0x3B4659), 0);
+            lv_obj_set_style_text_color(s_snif_lbl_filter, lv_color_hex(0xFFFFFF), 0);
+        }
+    }
+    if (s_snif_btn_fmt && s_snif_lbl_fmt) {
+        lv_label_set_text(s_snif_lbl_fmt,
+                          (st->format_mode == 0U) ? "FMT: CSV" : "FMT: CANDUMP");
+        if (opts_disabled) {
+            lv_obj_add_state(s_snif_btn_fmt, LV_STATE_DISABLED);
+            lv_obj_set_style_border_color(s_snif_btn_fmt, lv_color_hex(0x232A36), 0);
+            lv_obj_set_style_text_color(s_snif_lbl_fmt, lv_color_hex(0x556070), 0);
+        } else {
+            lv_obj_remove_state(s_snif_btn_fmt, LV_STATE_DISABLED);
+            lv_obj_set_style_border_color(s_snif_btn_fmt, lv_color_hex(0x3B4659), 0);
+            lv_obj_set_style_text_color(s_snif_lbl_fmt, lv_color_hex(0xFFFFFF), 0);
+        }
+    }
+
+    /* Primary START/STOP LOG button */
+    if (s_snif_btn_rec && s_snif_lbl_rec) {
+        bool rec_disabled = !st->active || st->busy;
+        if (rec_disabled) {
+            lv_obj_add_state(s_snif_btn_rec, LV_STATE_DISABLED);
+            lv_obj_set_style_bg_color(s_snif_btn_rec, lv_color_hex(0x141820), 0);
+            lv_obj_set_style_border_color(s_snif_btn_rec, lv_color_hex(0x333B4A), 0);
+            lv_obj_set_style_text_color(s_snif_lbl_rec, lv_color_hex(0x556070), 0);
+            lv_label_set_text(s_snif_lbl_rec, "START LOG");
+        } else {
+            lv_obj_remove_state(s_snif_btn_rec, LV_STATE_DISABLED);
+            if (st->recording) {
+                lv_obj_set_style_bg_color(s_snif_btn_rec, lv_color_hex(0x3A0B14), 0);
+                lv_obj_set_style_border_color(s_snif_btn_rec, COLOR_WARN_DANGER, 0);
+                lv_obj_set_style_text_color(s_snif_lbl_rec, COLOR_WARN_DANGER, 0);
+                lv_label_set_text(s_snif_lbl_rec, "STOP LOG");
+            } else {
+                lv_obj_set_style_bg_color(s_snif_btn_rec, lv_color_hex(0x0B2E1A), 0);
+                lv_obj_set_style_border_color(s_snif_btn_rec, COLOR_ACCENT_GREEN, 0);
+                lv_obj_set_style_text_color(s_snif_lbl_rec, COLOR_ACCENT_GREEN, 0);
+                lv_label_set_text(s_snif_lbl_rec, "START LOG");
+            }
+        }
+    }
+
+    char buf[80];
+    if (s_snif_val_fps) {
+        snprintf(buf, sizeof(buf), "%lu fps", (unsigned long)st->bus_fps);
+        lv_label_set_text(s_snif_val_fps, buf);
+    }
+    if (s_snif_sub_rx) {
+        snprintf(buf, sizeof(buf), "RX TOTAL: %lu", (unsigned long)st->rx_frames);
+        lv_label_set_text(s_snif_sub_rx, buf);
+    }
+    if (s_snif_val_saved) {
+        snprintf(buf, sizeof(buf), "%lu", (unsigned long)st->saved_frames);
+        lv_label_set_text(s_snif_val_saved, buf);
+    }
+    if (s_snif_sub_elapsed) {
+        uint32_t mins = st->elapsed_s / 60U;
+        uint32_t secs = st->elapsed_s % 60U;
+        snprintf(buf, sizeof(buf), "ELAPSED: %02lu:%02lu", (unsigned long)mins, (unsigned long)secs);
+        lv_label_set_text(s_snif_sub_elapsed, buf);
+    }
+    if (s_snif_val_dropped) {
+        snprintf(buf, sizeof(buf), "%lu", (unsigned long)st->dropped_frames);
+        lv_label_set_text(s_snif_val_dropped, buf);
+        lv_obj_set_style_text_color(s_snif_val_dropped,
+                                    (st->dropped_frames == 0U) ? COLOR_ACCENT_GREEN : COLOR_WARN_DANGER, 0);
+    }
+    if (s_snif_val_size) {
+        float kb = (float)st->file_bytes / 1024.0f;
+        snprintf(buf, sizeof(buf), "%.1f KB", kb);
+        lv_label_set_text(s_snif_val_size, buf);
+    }
+    if (s_snif_sub_status) {
+        snprintf(buf, sizeof(buf), "STATUS: %.54s", st->status_msg[0] ? st->status_msg : "IDLE");
+        lv_label_set_text(s_snif_sub_status, buf);
+    }
+    if (s_snif_lbl_file) {
+        if (st->filename[0] != '\0') {
+            snprintf(buf, sizeof(buf), "FILE: /sdcard/canlog/%.47s", st->filename);
+        } else {
+            snprintf(buf, sizeof(buf), "FILE: (not recording)");
+        }
+        lv_label_set_text(s_snif_lbl_file, buf);
+    }
+    if (s_snif_lbl_sd) {
+        if (st->sd_ready) {
+            lv_label_set_text(s_snif_lbl_sd, "SD: MOUNTED (READY)");
+            lv_obj_set_style_text_color(s_snif_lbl_sd, COLOR_ACCENT_GREEN, 0);
+        } else {
+            lv_label_set_text(s_snif_lbl_sd, "SD: NO SD CARD");
+            lv_obj_set_style_text_color(s_snif_lbl_sd, COLOR_WARN_DANGER, 0);
+        }
+    }
+}
+
 static void wot_btn_main_cb(lv_event_t *e)
 {
     (void)e;
@@ -7098,6 +7591,9 @@ void gt86_ui_43_update(const gt86_telemetry_43_t *data)
     }
     if (s_wot_logs_overlay && !lv_obj_is_hidden(s_wot_logs_overlay)) {
         wot_logs_update_wifi_ui(data->wot_wifi_active, data->wot_status_msg);
+        return;
+    }
+    if (s_sniffer_overlay && !lv_obj_is_hidden(s_sniffer_overlay)) {
         return;
     }
 

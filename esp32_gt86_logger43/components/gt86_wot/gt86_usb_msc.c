@@ -25,6 +25,7 @@
 static const char *TAG = "GT86_USB_MSC";
 
 static volatile bool             s_msc_active = false;
+static volatile bool             s_msc_busy   = false;
 static gt86_usb_msc_prepare_cb_t s_prepare_cb = NULL;
 
 #if defined(CONFIG_TINYUSB_MSC_ENABLED) && CONFIG_TINYUSB_MSC_ENABLED
@@ -77,14 +78,25 @@ void gt86_usb_msc_register_prepare_cb(gt86_usb_msc_prepare_cb_t cb)
 
 bool gt86_usb_msc_is_active(void)
 {
-    return s_msc_active;
+    return __atomic_load_n(&s_msc_active, __ATOMIC_ACQUIRE) ||
+           __atomic_load_n(&s_msc_busy, __ATOMIC_ACQUIRE);
 }
 
 esp_err_t gt86_usb_msc_start(void)
 {
 #if defined(CONFIG_TINYUSB_MSC_ENABLED) && CONFIG_TINYUSB_MSC_ENABLED
-    if (s_msc_active) {
+    if (__atomic_load_n(&s_msc_active, __ATOMIC_ACQUIRE)) {
         return ESP_OK;
+    }
+    if (__atomic_exchange_n(&s_msc_busy, true, __ATOMIC_ACQ_REL)) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (gt86_can_sniffer_is_active()) {
+        ESP_LOGW(TAG, "Cannot start USB Disk Mode while Passive CAN Sniffer is active");
+        gt86_display_set_usb_disk_state(false, "SNIFFER 활성");
+        __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
+        return ESP_ERR_INVALID_STATE;
     }
 
     ESP_LOGI(TAG, "Entering USB Disk Mode (MicroSD -> PC)...");
@@ -100,6 +112,7 @@ esp_err_t gt86_usb_msc_start(void)
     if (err != ESP_OK || card == NULL) {
         ESP_LOGW(TAG, "Cannot start USB Disk Mode: MicroSD unavailable (%s)", esp_err_to_name(err));
         gt86_display_set_usb_disk_state(false, "SD 없음");
+        __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
         return (err != ESP_OK) ? err : ESP_ERR_NOT_FOUND;
     }
 
@@ -133,6 +146,7 @@ esp_err_t gt86_usb_msc_start(void)
             s_prepare_cb(false);
         }
         gt86_display_set_usb_disk_state(false, "USB 연결 없음");
+        __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
         return err;
     }
 
@@ -156,10 +170,12 @@ esp_err_t gt86_usb_msc_start(void)
             s_prepare_cb(false);
         }
         gt86_display_set_usb_disk_state(false, "USB 연결 없음");
+        __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
         return err;
     }
 
-    s_msc_active = true;
+    __atomic_store_n(&s_msc_active, true, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
     gt86_display_set_usb_disk_state(true, "USB 디스크 활성");
     ESP_LOGI(TAG, "USB Disk Mode ACTIVE (PC removable drive ready)");
     return ESP_OK;
@@ -172,10 +188,11 @@ esp_err_t gt86_usb_msc_start(void)
 void gt86_usb_msc_stop(void)
 {
 #if defined(CONFIG_TINYUSB_MSC_ENABLED) && CONFIG_TINYUSB_MSC_ENABLED
-    if (!s_msc_active) {
+    if (!__atomic_load_n(&s_msc_active, __ATOMIC_ACQUIRE)) {
         return;
     }
-    s_msc_active = false;
+    __atomic_store_n(&s_msc_busy, true, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_msc_active, false, __ATOMIC_RELEASE);
 
     ESP_LOGI(TAG, "Exiting USB Disk Mode...");
 
@@ -199,6 +216,7 @@ void gt86_usb_msc_stop(void)
         s_prepare_cb(false);
     }
 
+    __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
     gt86_display_set_usb_disk_state(false, "USB + CAN READY");
     ESP_LOGI(TAG, "USB Disk Mode stopped; MicroSD & USB-Serial/JTAG restored");
 #endif

@@ -362,6 +362,24 @@ typedef void (*gt86_settings_car_model_cb_t)(uint8_t model);
 typedef void (*gt86_vehicle_ctrl_cb_t)(const gt86_ui_vehicle_ctrl_t *ctrl);
 typedef void (*gt86_dtc_action_cb_t)(void);
 typedef void (*gt86_wot_delete_cb_t)(const char *filename);
+typedef void (*gt86_sniffer_mode_cb_t)(uint8_t mode);
+
+typedef struct {
+    bool     active;
+    bool     recording;
+    bool     sd_ready;
+    bool     busy;
+    uint8_t  filter_mode;      /* 0=ALL, 1=DIAG 0x7xx */
+    uint8_t  format_mode;      /* 0=CSV, 1=CANDUMP */
+    uint32_t bus_fps;
+    uint32_t rx_frames;
+    uint32_t saved_frames;
+    uint32_t dropped_frames;
+    uint32_t file_bytes;
+    uint32_t elapsed_s;
+    char     filename[48];
+    char     status_msg[64];
+} gt86_ui_sniffer_status_t;
 
 #define GT86_UI_WOT_MAX_FILES 24
 typedef struct {
@@ -404,6 +422,11 @@ typedef struct {
     gt86_dtc_action_cb_t           on_wot_logs_refresh;
     gt86_wot_delete_cb_t           on_wot_log_delete;
     gt86_dtc_action_cb_t           on_usb_disk_toggle;
+    gt86_dtc_action_cb_t           on_sniffer_enter;
+    gt86_dtc_action_cb_t           on_sniffer_exit;
+    gt86_dtc_action_cb_t           on_sniffer_rec_toggle;
+    gt86_sniffer_mode_cb_t         on_sniffer_filter_changed;
+    gt86_sniffer_mode_cb_t         on_sniffer_format_changed;
 } gt86_settings_callbacks_t;
 
 /* ============================================================================
@@ -567,6 +590,7 @@ void gt86_ui_43_set_wot_log_list(const gt86_ui_wot_log_list_t *list);
 void gt86_ui_43_set_fan_status(const char *status_text);
 void gt86_ui_43_set_vehicle_ctrl(const gt86_ui_vehicle_ctrl_t *ctrl);
 void gt86_ui_43_set_usb_disk_state(bool active, const char *status_text);
+void gt86_ui_43_set_sniffer_status(const gt86_ui_sniffer_status_t *st);
 
 #ifdef __cplusplus
 }

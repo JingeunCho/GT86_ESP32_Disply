@@ -135,6 +135,8 @@ esp_err_t gt86_usb_msc_start(void);
 void      gt86_usb_msc_stop(void);
 bool      gt86_usb_msc_is_active(void);
 
+#include "gt86_can_sniffer.h"
+
 #ifdef __cplusplus
 }
 #endif

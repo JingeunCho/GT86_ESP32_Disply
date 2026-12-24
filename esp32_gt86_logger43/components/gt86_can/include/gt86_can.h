@@ -99,6 +99,13 @@ typedef struct {
  */
 typedef void (*gt86_can_rx_cb_t)(const twai_message_t *msg, const gt86_telemetry_t *telemetry, void *user_ctx);
 
+/**
+ * @brief Raw RX callback invoked in TWAI_MODE_LISTEN_ONLY mode for every CAN frame
+ * @param ts_us Monotonic timestamp in microseconds (esp_timer_get_time())
+ * @param msg   Pointer to received TWAI message
+ */
+typedef void (*gt86_can_raw_rx_cb_t)(int64_t ts_us, const twai_message_t *msg);
+
 /* ============================================================================
  * Driving Simulator Scenarios & Configuration
  * ============================================================================ */
@@ -325,6 +332,35 @@ esp_err_t gt86_can_get_dtc_result(gt86_dtc_result_t *out_res);
 void gt86_can_get_fan_probe_status(char *out_buf, size_t out_len);
 void gt86_can_set_dump_mode(uint8_t mode);
 esp_err_t gt86_can_diag_tx(const uint8_t *data, uint8_t len);
+
+/* ============================================================================
+ * External Diagnostic Tool Auto-Yield & Passive Listen-Only Sniffer API
+ * ============================================================================ */
+
+/**
+ * @brief Check if an external diagnostic tool (OFTv2, Techstream, OBD dongle) is active
+ * @return true while periodic OBD-II/UDS polling is yielded (10 s holdoff)
+ */
+bool gt86_can_is_ext_diag_active(void);
+
+/**
+ * @brief Register or unregister raw CAN RX callback used in TWAI_MODE_LISTEN_ONLY mode
+ * @param cb Callback function, or NULL to unregister
+ */
+void gt86_can_register_raw_rx_cb(gt86_can_raw_rx_cb_t cb);
+
+/**
+ * @brief Dynamically switch TWAI controller between TWAI_MODE_LISTEN_ONLY and TWAI_MODE_NORMAL
+ * @param enable true for zero-TX Listen-Only mode, false to restore Normal mode
+ * @return ESP_OK on success
+ */
+esp_err_t gt86_can_set_listen_only(bool enable);
+
+/**
+ * @brief Check whether TWAI controller is currently in TWAI_MODE_LISTEN_ONLY mode
+ * @return true if in Listen-Only mode, false otherwise
+ */
+bool gt86_can_is_listen_only(void);
 
 /* ============================================================================
  * Real-Time GT86 CAN Simulator API

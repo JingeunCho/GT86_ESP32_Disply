@@ -811,6 +811,11 @@ __attribute__((weak)) void gt86_app_on_wot_logs_refresh(void) {}
 __attribute__((weak)) void gt86_app_on_wot_log_delete(const char *filename) { (void)filename; }
 __attribute__((weak)) void gt86_app_on_wifi_auto_off_changed(uint8_t mode) { (void)mode; }
 __attribute__((weak)) void gt86_app_on_usb_disk_toggle(void) {}
+__attribute__((weak)) void gt86_app_on_sniffer_enter(void) {}
+__attribute__((weak)) void gt86_app_on_sniffer_exit(void) {}
+__attribute__((weak)) void gt86_app_on_sniffer_rec_toggle(void) {}
+__attribute__((weak)) void gt86_app_on_sniffer_filter_changed(uint8_t mode) { (void)mode; }
+__attribute__((weak)) void gt86_app_on_sniffer_format_changed(uint8_t mode) { (void)mode; }
 
 static void on_display_tile_changed(uint8_t tile_index)
 {
@@ -857,6 +862,31 @@ static void on_display_wifi_auto_off_changed(uint8_t mode)
 static void on_display_usb_disk_toggle(void)
 {
     gt86_app_on_usb_disk_toggle();
+}
+
+static void on_display_sniffer_enter(void)
+{
+    gt86_app_on_sniffer_enter();
+}
+
+static void on_display_sniffer_exit(void)
+{
+    gt86_app_on_sniffer_exit();
+}
+
+static void on_display_sniffer_rec_toggle(void)
+{
+    gt86_app_on_sniffer_rec_toggle();
+}
+
+static void on_display_sniffer_filter_changed(uint8_t mode)
+{
+    gt86_app_on_sniffer_filter_changed(mode);
+}
+
+static void on_display_sniffer_format_changed(uint8_t mode)
+{
+    gt86_app_on_sniffer_format_changed(mode);
 }
 
 static void on_display_ble_toggled(bool enabled)
@@ -1291,6 +1321,11 @@ esp_err_t gt86_display_init(void)
             .on_car_model_changed  = on_display_car_model_changed,
             .on_wifi_auto_off_changed = on_display_wifi_auto_off_changed,
             .on_usb_disk_toggle    = on_display_usb_disk_toggle,
+            .on_sniffer_enter      = on_display_sniffer_enter,
+            .on_sniffer_exit       = on_display_sniffer_exit,
+            .on_sniffer_rec_toggle = on_display_sniffer_rec_toggle,
+            .on_sniffer_filter_changed = on_display_sniffer_filter_changed,
+            .on_sniffer_format_changed = on_display_sniffer_format_changed,
         };
         gt86_ui_43_register_settings_callbacks(&s_settings_cbs);
 
@@ -1599,6 +1634,19 @@ void gt86_display_set_usb_disk_state(bool active, const char *status_text)
 #else
     (void)active;
     (void)status_text;
+#endif
+}
+
+void gt86_display_set_sniffer_status(const gt86_ui_sniffer_status_t *st)
+{
+#if !defined(CONFIG_GT86_DISPLAY_3W_820X320)
+    if (!st) return;
+    if (s_lvgl_mutex && xSemaphoreTake(s_lvgl_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        gt86_ui_43_set_sniffer_status(st);
+        xSemaphoreGive(s_lvgl_mutex);
+    }
+#else
+    (void)st;
 #endif
 }
 

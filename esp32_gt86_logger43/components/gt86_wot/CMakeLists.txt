@@ -4,6 +4,7 @@ idf_component_register(
         "gt86_wot_logger.c"
         "gt86_wifi_web.c"
         "gt86_usb_msc.c"
+        "gt86_can_sniffer.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
@@ -21,4 +22,5 @@ idf_component_register(
         esp_tinyusb
         gt86_display
         gt86_can
+        gt86_ble
 )

@@ -327,6 +327,38 @@ static void gt86_telemetry_task(void *arg)
         /* 6. Sync to 4.3" 800x480 LVGL Display */
         gt86_hub_sync_to_display();
 
+        /* 6b. Push Passive CAN Sniffer status on every revision change (even on ENTER failure) + ~2 Hz while active */
+        {
+            static uint8_t  s_sniffer_ui_div = 0;
+            static uint32_t s_sniffer_prev_rev = 0;
+            bool snif_act = gt86_can_sniffer_is_active();
+            uint32_t cur_rev = gt86_can_sniffer_get_rev();
+            bool rev_changed = (cur_rev != s_sniffer_prev_rev);
+            if (rev_changed || (snif_act && ++s_sniffer_ui_div >= 25U)) {
+                s_sniffer_ui_div = 0;
+                gt86_can_sniffer_status_t ss;
+                gt86_can_sniffer_get_status(&ss);
+                s_sniffer_prev_rev = ss.rev;
+                gt86_ui_sniffer_status_t uis = {
+                    .active         = ss.active,
+                    .recording      = ss.recording,
+                    .sd_ready       = ss.sd_ready,
+                    .busy           = ss.busy,
+                    .filter_mode    = ss.filter_mode,
+                    .format_mode    = ss.format_mode,
+                    .bus_fps        = ss.bus_fps,
+                    .rx_frames      = ss.rx_frames,
+                    .saved_frames   = ss.saved_frames,
+                    .dropped_frames = ss.dropped_frames,
+                    .file_bytes     = ss.file_bytes,
+                    .elapsed_s      = ss.elapsed_s,
+                };
+                memcpy(uis.filename, ss.filename, sizeof(uis.filename));
+                memcpy(uis.status_msg, ss.status_msg, sizeof(uis.status_msg));
+                gt86_display_set_sniffer_status(&uis);
+            }
+        }
+
         /* 7. Periodic ESP32-S3 MCU Temperature & Resource Telemetry (every 10s) */
         {
             int64_t now_us = esp_timer_get_time();
@@ -687,6 +719,31 @@ void gt86_app_on_usb_disk_toggle(void)
     gt86_wot_request_usb_msc_toggle();
 }
 
+void gt86_app_on_sniffer_enter(void)
+{
+    gt86_can_sniffer_request_enter();
+}
+
+void gt86_app_on_sniffer_exit(void)
+{
+    gt86_can_sniffer_request_exit();
+}
+
+void gt86_app_on_sniffer_rec_toggle(void)
+{
+    gt86_can_sniffer_request_toggle_log();
+}
+
+void gt86_app_on_sniffer_filter_changed(uint8_t mode)
+{
+    gt86_can_sniffer_set_filter(mode);
+}
+
+void gt86_app_on_sniffer_format_changed(uint8_t mode)
+{
+    gt86_can_sniffer_set_format(mode);
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "==========================================================");
@@ -736,10 +793,13 @@ void app_main(void)
     /* 6. Initialize 4.3" 800x480 RGB LCD & LVGL Display Driver (Task on Core 1) */
     gt86_display_init();
 
-    /* 6b. Initialize WOT High-Speed Logger & MicroSD/SPIFFS Storage (after CH422G init) */
+    /* 6b. Initialize WOT High-Speed Logger, Passive CAN Sniffer & MicroSD/SPIFFS Storage (after CH422G init) */
     gt86_usb_msc_register_prepare_cb(on_usb_msc_prepare);
     if (gt86_wot_init() != ESP_OK) {
         ESP_LOGW(TAG, "WOT logger initialization warning (check MicroSD/PSRAM)");
+    }
+    if (gt86_can_sniffer_init() != ESP_OK) {
+        ESP_LOGW(TAG, "CAN sniffer worker initialization warning");
     }
     gt86_wifi_web_set_auto_off_mode(gt86_settings_get_wifi_auto_off());
     

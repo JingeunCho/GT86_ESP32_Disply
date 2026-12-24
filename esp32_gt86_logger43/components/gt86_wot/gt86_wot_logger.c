@@ -224,7 +224,7 @@ static void wot_saver_task(void *arg)
         if (bits & WOT_NOTIFY_WIFI_STOP) {
             gt86_wifi_web_stop();
         } else if (bits & WOT_NOTIFY_WIFI_TOGGLE) {
-            if (!gt86_usb_msc_is_active()) {
+            if (!gt86_usb_msc_is_active() && !gt86_can_sniffer_is_active()) {
                 (void)gt86_wifi_web_toggle();
             }
         }

@@ -27,14 +27,26 @@ static gt86_can_stats_t  s_stats;
 
 static SemaphoreHandle_t s_telemetry_mutex = NULL;
 static SemaphoreHandle_t s_stats_mutex     = NULL;
+static SemaphoreHandle_t s_mode_mutex      = NULL;
 static TaskHandle_t      s_rx_task_handle  = NULL;
 
 static bool              s_is_initialized  = false;
 static bool              s_is_running      = false;
-static bool              s_twai_installed  = false;
+static volatile bool     s_twai_installed  = false;
 
-static gt86_can_rx_cb_t  s_user_rx_cb      = NULL;
-static void             *s_user_rx_ctx     = NULL;
+static gt86_can_rx_cb_t     s_user_rx_cb   = NULL;
+static void                *s_user_rx_ctx  = NULL;
+static gt86_can_raw_rx_cb_t s_raw_rx_cb    = NULL;
+
+/* Passive Listen-Only Sniffer & RX Task Handshake State */
+static volatile bool     s_listen_only     = false;
+static volatile bool     s_rx_pause_req    = false;
+static volatile bool     s_rx_paused_ack   = false;
+
+/* External Diagnostic Tool Auto-Yield State (10 s holdoff) */
+#define GT86_EXT_DIAG_HOLDOFF_MS  10000LL
+static int64_t           s_last_ext_diag_ms = 0;
+static bool              s_ext_diag_yielded = false;
 
 /* External Oil Pressure ADC EMA Filter State */
 static float             s_adc_filtered_bar = -1.0f;
@@ -1683,6 +1695,9 @@ void gt86_can_set_dump_mode(uint8_t mode) {
 }
 
 esp_err_t gt86_can_diag_tx(const uint8_t *data, uint8_t len) {
+    if (__atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
+        return ESP_ERR_INVALID_STATE;
+    }
     if (!data || len == 0 || len > 8) return ESP_ERR_INVALID_ARG;
     int64_t now_ms = esp_timer_get_time() / 1000LL;
     __atomic_store_n(&s_diag_tx_until_ms, now_ms + 500, __ATOMIC_RELEASE);
@@ -1798,6 +1813,75 @@ static void gt86_can_rx_task(void *pvParameters) {
     uint8_t obd_poll_step = 0;
 
     while (s_is_running) {
+        /* Safe handshake pause when switching TWAI between NORMAL and LISTEN_ONLY */
+        if (__atomic_load_n(&s_rx_pause_req, __ATOMIC_ACQUIRE)) {
+            while (s_is_running && __atomic_load_n(&s_rx_pause_req, __ATOMIC_ACQUIRE)) {
+                __atomic_store_n(&s_rx_paused_ack, true, __ATOMIC_RELEASE);
+                vTaskDelay(pdMS_TO_TICKS(5));
+            }
+            __atomic_store_n(&s_rx_paused_ack, false, __ATOMIC_RELEASE);
+            if (!s_is_running) {
+                break;
+            }
+            continue;
+        }
+
+        if (!__atomic_load_n(&s_twai_installed, __ATOMIC_ACQUIRE)) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+
+        /* Fast-path Passive Listen-Only Sniffer mode: zero TX, skip telemetry & OBD polling */
+        if (__atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
+            esp_err_t rx_res = twai_receive(&rx_msg, pdMS_TO_TICKS(10));
+            if (rx_res == ESP_OK) {
+                int burst = 0;
+                do {
+                    gt86_can_raw_rx_cb_t raw_cb = __atomic_load_n(&s_raw_rx_cb, __ATOMIC_ACQUIRE);
+                    if (raw_cb == NULL) {
+                        break;
+                    }
+                    raw_cb(esp_timer_get_time(), &rx_msg);
+                    s_rx_count_pending++;
+                    burst++;
+                } while (burst < 64 &&
+                         !__atomic_load_n(&s_rx_pause_req, __ATOMIC_ACQUIRE) &&
+                         twai_receive(&rx_msg, 0) == ESP_OK);
+            } else if (rx_res != ESP_ERR_TIMEOUT) {
+                if (s_stats_mutex && xSemaphoreTake(s_stats_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
+                    s_stats.rx_err_count++;
+                    xSemaphoreGive(s_stats_mutex);
+                }
+            }
+
+            int64_t now_ms = esp_timer_get_time() / 1000LL;
+            if ((now_ms - last_diag_poll_ms) >= 200) {
+                last_diag_poll_ms = now_ms;
+                uint32_t pending_rx = s_rx_count_pending;
+                s_rx_count_pending = 0;
+
+                if (twai_read_alerts(&alerts_triggered, 0) == ESP_OK && alerts_triggered != 0) {
+                    if (alerts_triggered & TWAI_ALERT_RX_QUEUE_FULL) {
+                        if (s_stats_mutex && xSemaphoreTake(s_stats_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
+                            s_stats.rx_err_count++;
+                            xSemaphoreGive(s_stats_mutex);
+                        }
+                    }
+                    if (alerts_triggered & TWAI_ALERT_BUS_ERROR) {
+                        if (s_stats_mutex && xSemaphoreTake(s_stats_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
+                            s_stats.bus_err_count++;
+                            xSemaphoreGive(s_stats_mutex);
+                        }
+                    }
+                }
+                if (pending_rx > 0 && s_stats_mutex && xSemaphoreTake(s_stats_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
+                    s_stats.rx_count += pending_rx;
+                    xSemaphoreGive(s_stats_mutex);
+                }
+            }
+            continue;
+        }
+
         /* 0. Drain software-injected CAN frames (USB PC simulator / onboard demo) on single RX owner task */
         if (s_inject_rx_queue != NULL) {
             twai_message_t inj_msg;
@@ -1814,6 +1898,13 @@ static void gt86_can_rx_task(void *pvParameters) {
         int64_t now_ms = esp_timer_get_time() / 1000LL;
         if (rx_res == ESP_OK) {
             if (!rx_msg.rtr && !rx_msg.extd) {
+                /* External Diagnostic Tool Auto-Yield detection (ignore self-transmitted frames) */
+                if (!rx_msg.self) {
+                    uint32_t id = rx_msg.identifier;
+                    if (id == 0x7DFU || (id >= 0x7E0U && id <= 0x7E7U) || id == 0x7B0U || id == 0x7C0U) {
+                        __atomic_store_n(&s_last_ext_diag_ms, now_ms, __ATOMIC_RELEASE);
+                    }
+                }
                 if (rx_msg.identifier != GT86_CAN_ID_OBD_RESP) {
                     s_last_hw_rx_ms = now_ms;
                 }
@@ -1919,9 +2010,20 @@ static void gt86_can_rx_task(void *pvParameters) {
         ssm_knock_tick(now_ms);
 
         /* 3. Periodic OBD-II Mode 01 AFR & Subaru SSM 0xA8 Polling
+         *    - Auto-yields for 10 s whenever an external diagnostic tool is detected on CAN bus
          *    - Normal mode: 20 Hz slot pacing (50 ms/slot)
          *    - WOT mode: Adaptive high-speed polling (fires next slot immediately on ECU reply or 20 ms timeout) */
-        if (s_obd_poll_enabled && s_dtc_scan_state == DTC_SCAN_IDLE && s_fan_probe_step == 0 &&
+        int64_t last_ext = __atomic_load_n(&s_last_ext_diag_ms, __ATOMIC_ACQUIRE);
+        bool ext_diag_active = (last_ext > 0) && ((now_ms - last_ext) < GT86_EXT_DIAG_HOLDOFF_MS);
+        if (ext_diag_active && !s_ext_diag_yielded) {
+            s_ext_diag_yielded = true;
+            ESP_LOGW(TAG, "External diagnostic tool detected on CAN bus - yielding OBD-II/UDS polling for 10 s");
+        } else if (!ext_diag_active && s_ext_diag_yielded) {
+            s_ext_diag_yielded = false;
+            ESP_LOGI(TAG, "External diagnostic tool silent for 10 s - resuming OBD-II/UDS polling");
+        }
+
+        if (!ext_diag_active && s_obd_poll_enabled && s_dtc_scan_state == DTC_SCAN_IDLE && s_fan_probe_step == 0 &&
             s_ssm_state == SSM_KNOCK_IDLE &&
             now_ms >= __atomic_load_n(&s_diag_tx_until_ms, __ATOMIC_ACQUIRE)) {
             bool wot_on = __atomic_load_n(&s_wot_mode, __ATOMIC_ACQUIRE);
@@ -2119,6 +2221,14 @@ esp_err_t gt86_can_init(const gt86_can_config_t *config) {
         }
     }
 
+    if (s_mode_mutex == NULL) {
+        s_mode_mutex = xSemaphoreCreateMutex();
+        if (s_mode_mutex == NULL) {
+            ESP_LOGE(TAG, "Failed to create mode mutex");
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
     if (s_config.tx_io_num < 0 || s_config.rx_io_num < 0) {
         s_twai_installed = false;
         s_is_initialized = true;
@@ -2252,12 +2362,23 @@ esp_err_t gt86_can_deinit(void) {
         s_stats_mutex = NULL;
     }
 
+    if (s_mode_mutex != NULL) {
+        vSemaphoreDelete(s_mode_mutex);
+        s_mode_mutex = NULL;
+    }
+
+    __atomic_store_n(&s_listen_only, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_rx_pause_req, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_rx_paused_ack, false, __ATOMIC_RELEASE);
+
     ESP_LOGI(TAG, "TWAI driver uninstalled.");
     return ESP_OK;
 }
 
 esp_err_t gt86_can_transmit(const twai_message_t *msg, TickType_t wait_ticks) {
-    if (!s_is_initialized || !s_is_running || !s_twai_installed) {
+    if (!s_is_initialized || !s_is_running ||
+        !__atomic_load_n(&s_twai_installed, __ATOMIC_ACQUIRE) ||
+        __atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
         return ESP_ERR_INVALID_STATE;
     }
     if (msg == NULL) {
@@ -2314,6 +2435,9 @@ esp_err_t gt86_can_get_stats(gt86_can_stats_t *out_stats) {
 }
 
 esp_err_t gt86_can_recover_bus_off(void) {
+    if (__atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
+        return ESP_ERR_INVALID_STATE;
+    }
     twai_status_info_t st;
     esp_err_t err = twai_get_status_info(&st);
     if (err != ESP_OK) {
@@ -2499,6 +2623,9 @@ gt86_vehicle_profile_t gt86_can_get_vehicle_profile(void) {
 
 esp_err_t gt86_can_set_vehicle_ctrl(const gt86_vehicle_ctrl_t *ctrl) {
     if (!ctrl) return ESP_ERR_INVALID_ARG;
+    if (__atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
+        return ESP_ERR_INVALID_STATE;
+    }
 
     float cur_speed = 0.0f;
     if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
@@ -2596,7 +2723,7 @@ esp_err_t gt86_can_get_vehicle_ctrl(gt86_vehicle_ctrl_t *out_ctrl) {
 }
 
 esp_err_t gt86_can_request_dtc_read(void) {
-    if (!s_is_initialized || !s_is_running) {
+    if (!s_is_initialized || !s_is_running || __atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
         return ESP_ERR_INVALID_STATE;
     }
     if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
@@ -2610,7 +2737,7 @@ esp_err_t gt86_can_request_dtc_read(void) {
 }
 
 esp_err_t gt86_can_request_dtc_clear(void) {
-    if (!s_is_initialized || !s_is_running) {
+    if (!s_is_initialized || !s_is_running || __atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
         return ESP_ERR_INVALID_STATE;
     }
     if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
@@ -2640,4 +2767,165 @@ void gt86_can_get_fan_probe_status(char *out_buf, size_t out_len) {
         out_buf[out_len - 1] = '\0';
         xSemaphoreGive(s_telemetry_mutex);
     }
+}
+
+/* ============================================================================
+ * External Diagnostic Tool Auto-Yield & Passive Listen-Only Sniffer API
+ * ============================================================================ */
+
+bool gt86_can_is_ext_diag_active(void) {
+    int64_t last_ext = __atomic_load_n(&s_last_ext_diag_ms, __ATOMIC_ACQUIRE);
+    if (last_ext <= 0) {
+        return false;
+    }
+    int64_t now_ms = esp_timer_get_time() / 1000LL;
+    return (now_ms - last_ext) < GT86_EXT_DIAG_HOLDOFF_MS;
+}
+
+void gt86_can_register_raw_rx_cb(gt86_can_raw_rx_cb_t cb) {
+    __atomic_store_n(&s_raw_rx_cb, cb, __ATOMIC_RELEASE);
+}
+
+bool gt86_can_is_listen_only(void) {
+    return __atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE);
+}
+
+esp_err_t gt86_can_set_listen_only(bool enable) {
+    if (!s_is_initialized || s_mode_mutex == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (xSemaphoreTake(s_mode_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    if (!__atomic_load_n(&s_twai_installed, __ATOMIC_ACQUIRE)) {
+        xSemaphoreGive(s_mode_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (__atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE) == enable) {
+        xSemaphoreGive(s_mode_mutex);
+        return ESP_OK;
+    }
+
+    /* 1. Safely pause RX task via atomic handshake so twai_receive() is never called during uninstall */
+    bool paused_rx = false;
+    if (s_is_running && s_rx_task_handle != NULL) {
+        __atomic_store_n(&s_rx_paused_ack, false, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_rx_pause_req, true, __ATOMIC_RELEASE);
+        for (int i = 0; i < 100; i++) {
+            if (__atomic_load_n(&s_rx_paused_ack, __ATOMIC_ACQUIRE)) {
+                paused_rx = true;
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(5));
+        }
+        if (!paused_rx) {
+            __atomic_store_n(&s_rx_pause_req, false, __ATOMIC_RELEASE);
+            ESP_LOGE(TAG, "Timed out waiting for CAN RX task to pause for mode switch");
+            xSemaphoreGive(s_mode_mutex);
+            return ESP_ERR_TIMEOUT;
+        }
+    }
+
+    /* 2. Block any concurrent TX while reinstalling TWAI driver */
+    __atomic_store_n(&s_twai_installed, false, __ATOMIC_RELEASE);
+    if (enable) {
+        __atomic_store_n(&s_listen_only, true, __ATOMIC_RELEASE);
+    }
+
+    /* 3. Stop and uninstall current TWAI driver */
+    esp_err_t stop_err = twai_stop();
+    if (stop_err != ESP_OK && stop_err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(TAG, "twai_stop during mode switch returned: %s", esp_err_to_name(stop_err));
+    }
+    esp_err_t uninst_err = twai_driver_uninstall();
+    if (uninst_err != ESP_OK) {
+        ESP_LOGE(TAG, "twai_driver_uninstall failed: %s", esp_err_to_name(uninst_err));
+    }
+
+    /* 4. Reinstall TWAI driver with Listen-Only or Normal configuration */
+    twai_general_config_t g_config = {
+        .mode           = enable ? TWAI_MODE_LISTEN_ONLY : s_config.op_mode,
+        .tx_io          = s_config.tx_io_num,
+        .rx_io          = s_config.rx_io_num,
+        .clkout_io      = TWAI_IO_UNUSED,
+        .bus_off_io     = TWAI_IO_UNUSED,
+        .tx_queue_len   = enable ? 0 : s_config.tx_queue_len,
+        .rx_queue_len   = enable ? 256 : s_config.rx_queue_len,
+        .alerts_enabled = enable
+                          ? (TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_BUS_ERROR)
+                          : (TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED |
+                             TWAI_ALERT_ERR_PASS | TWAI_ALERT_BUS_ERROR |
+                             TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_TX_FAILED |
+                             TWAI_ALERT_ABOVE_ERR_WARN),
+        .clkout_divider = 0,
+        .intr_flags     = 0,
+    };
+    twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
+    twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+
+    esp_err_t err = twai_driver_install(&g_config, &t_config, &f_config);
+    if (err == ESP_OK && s_is_running) {
+        err = twai_start();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "twai_start failed after install (%s); uninstalling", esp_err_to_name(err));
+            (void)twai_driver_uninstall();
+        }
+    }
+
+    if (err == ESP_OK) {
+        __atomic_store_n(&s_listen_only, enable, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_twai_installed, true, __ATOMIC_RELEASE);
+        ESP_LOGI(TAG, "TWAI mode switched to %s (rx_queue=%u, tx_queue=%u)",
+                 enable ? "TWAI_MODE_LISTEN_ONLY (ZERO-TX)" : "TWAI_MODE_NORMAL",
+                 (unsigned)g_config.rx_queue_len, (unsigned)g_config.tx_queue_len);
+    } else {
+        ESP_LOGE(TAG, "Failed to reinstall/start TWAI in %s mode: %s",
+                 enable ? "LISTEN_ONLY" : "NORMAL", esp_err_to_name(err));
+        __atomic_store_n(&s_listen_only, false, __ATOMIC_RELEASE);
+
+        /* Fallback: if entering LISTEN_ONLY failed, attempt to restore NORMAL mode */
+        if (enable) {
+            twai_general_config_t fb_cfg = {
+                .mode           = s_config.op_mode,
+                .tx_io          = s_config.tx_io_num,
+                .rx_io          = s_config.rx_io_num,
+                .clkout_io      = TWAI_IO_UNUSED,
+                .bus_off_io     = TWAI_IO_UNUSED,
+                .tx_queue_len   = s_config.tx_queue_len,
+                .rx_queue_len   = s_config.rx_queue_len,
+                .alerts_enabled = TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED |
+                                  TWAI_ALERT_ERR_PASS | TWAI_ALERT_BUS_ERROR |
+                                  TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_TX_FAILED |
+                                  TWAI_ALERT_ABOVE_ERR_WARN,
+                .clkout_divider = 0,
+                .intr_flags     = 0,
+            };
+            esp_err_t fb_err = twai_driver_install(&fb_cfg, &t_config, &f_config);
+            if (fb_err == ESP_OK && s_is_running) {
+                fb_err = twai_start();
+                if (fb_err != ESP_OK) {
+                    (void)twai_driver_uninstall();
+                }
+            }
+            if (fb_err == ESP_OK) {
+                __atomic_store_n(&s_twai_installed, true, __ATOMIC_RELEASE);
+                ESP_LOGW(TAG, "Fallback recovery to TWAI_MODE_NORMAL succeeded");
+            } else {
+                ESP_LOGE(TAG, "Fallback recovery to TWAI_MODE_NORMAL failed: %s", esp_err_to_name(fb_err));
+            }
+        }
+    }
+
+    /* 5. Resume RX task and wait briefly for pause-ack clear before releasing s_mode_mutex */
+    if (paused_rx) {
+        __atomic_store_n(&s_rx_pause_req, false, __ATOMIC_RELEASE);
+        for (int i = 0; i < 10 && __atomic_load_n(&s_rx_paused_ack, __ATOMIC_ACQUIRE); i++) {
+            vTaskDelay(pdMS_TO_TICKS(5));
+        }
+    }
+
+    xSemaphoreGive(s_mode_mutex);
+    return err;
 }
