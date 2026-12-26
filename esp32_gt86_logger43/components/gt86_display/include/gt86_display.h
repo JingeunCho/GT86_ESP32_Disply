@@ -56,7 +56,7 @@ extern "C" {
 /* Default: Standard Sunton / Waveshare 4.3" 800x480 RGB LCD */
 #define LCD_H_RES              800
 #define LCD_V_RES              480
-#define LCD_PIXEL_CLOCK_HZ     (16 * 1000 * 1000) /* 16 MHz (~34.4 Hz, low PSRAM/thermal load) */
+#define LCD_PIXEL_CLOCK_HZ     (14 * 1000 * 1000) /* 14 MHz (~30.1 Hz, 1:1 with 30fps LVGL, low PSRAM contention) */
 
 #define LCD_HSYNC_BACK_PORCH   40
 #define LCD_HSYNC_FRONT_PORCH  48

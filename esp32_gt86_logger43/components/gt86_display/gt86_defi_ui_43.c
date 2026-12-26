@@ -606,8 +606,8 @@ static lv_timer_t *s_th_save_timer = NULL;
 
 /* Active State Tracking */
 static uint8_t s_active_trip_idx = 0;
-static float s_trip_dist[2] = {142.8f, 25.4f};
-static float s_avg_fuel_val = 11.4f;
+static float s_trip_dist[2] = {0.0f, 0.0f};
+static float s_avg_fuel_val = 0.0f;
 
 /* Settings State Tracking */
 static gt86_ui_settings_t s_settings = {
@@ -2472,6 +2472,12 @@ static void ceremony_anim_exec_cb(void *var, int32_t progress)
     if (s_lbl_trip_val) {
         lv_label_set_text(s_lbl_trip_val, "0.0");
     }
+    if (s_lbl_avg_val) {
+        lv_label_set_text(s_lbl_avg_val, "0.0");
+    }
+    if (s_lbl_inst_val) {
+        lv_label_set_text(s_lbl_inst_val, "0.0");
+    }
     if (s_box_vdc_pill) {
         lv_obj_set_hidden(s_box_vdc_pill, true);
     }
@@ -3041,10 +3047,10 @@ void gt86_ui_43_init(lv_obj_t *parent)
         } vgauge_spec_t;
 
         const vgauge_spec_t specs[4] = {
-            { "Water.T", "92 " UNIT_DEG_C,  50, 130,  92, true,  false, false, &s_lbl_water_title, &s_lbl_water_val, &s_bar_water },
-            { "Oil.T",   "105 " UNIT_DEG_C, 30, 130, 105, true,  false, false, &s_lbl_oilt_title,  &s_lbl_oilt_val,  &s_bar_oilt  },
+            { "Water.T", "0 " UNIT_DEG_C,   50, 130,  50, true,  false, false, &s_lbl_water_title, &s_lbl_water_val, &s_bar_water },
+            { "Oil.T",   "0 " UNIT_DEG_C,   30, 130,  30, true,  false, false, &s_lbl_oilt_title,  &s_lbl_oilt_val,  &s_bar_oilt  },
             { "Oil.P",   "NO SENSOR",        0, 1000,  0, false, false, true,  &s_lbl_oilp_title,  &s_lbl_oilp_val,  &s_bar_oilp  },
-            { "Fuel",    "74 %",             0, 100,  74, true,  true,  false, &s_lbl_fuel_title,  &s_lbl_fuel_val,  &s_bar_fuel  },
+            { "Fuel",    "0 %",              0, 100,   0, true,  true,  false, &s_lbl_fuel_title,  &s_lbl_fuel_val,  &s_bar_fuel  },
         };
         const int32_t init_t1[4] = {
             s_thresholds.water_warn_c, s_thresholds.oil_warn_c, 0, s_thresholds.fuel_danger_pct
@@ -3341,17 +3347,17 @@ void gt86_ui_43_init(lv_obj_t *parent)
     add_grid_line(s_right_zone, s_rdiv1, 0, 145, 160, 145);
 
     /* --- SECTION 2: TRIP DIST (y = 145 ~ 240, 95px Excel cell height) --- */
-    create_trip_cell(s_right_zone, 145, "TRIP DIST", "142.8", "km",
+    create_trip_cell(s_right_zone, 145, "TRIP DIST", "0.0", "km",
                      &s_lbl_trip_title, &s_lbl_trip_val);
     add_grid_line(s_right_zone, s_rdiv2, 0, 240, 160, 240);
 
     /* --- SECTION 3: AVG FUEL (y = 240 ~ 335, 95px Excel cell height) --- */
-    create_trip_cell(s_right_zone, 240, "AVG FUEL", "11.4", "km/L",
+    create_trip_cell(s_right_zone, 240, "AVG FUEL", "0.0", "km/L",
                      &s_lbl_avg_title, &s_lbl_avg_val);
     add_grid_line(s_right_zone, s_rdiv3, 0, 335, 160, 335);
 
     /* --- SECTION 4: INST FUEL (y = 335 ~ 430, 95px Excel cell height) --- */
-    create_trip_cell(s_right_zone, 335, "INST FUEL", "13.8", "km/L",
+    create_trip_cell(s_right_zone, 335, "INST FUEL", "0.0", "km/L",
                      &s_lbl_inst_title, &s_lbl_inst_val);
     add_grid_line(s_right_zone, s_rdiv4, 0, 430, 160, 430);
 
@@ -7699,6 +7705,12 @@ void gt86_ui_43_reset_trip(void)
     s_trip_dist[s_active_trip_idx] = 0.0f;
     if (s_lbl_trip_val) {
         lv_label_set_text(s_lbl_trip_val, "0.0");
+    }
+    if (s_lbl_avg_val) {
+        lv_label_set_text(s_lbl_avg_val, "0.0");
+    }
+    if (s_lbl_inst_val) {
+        lv_label_set_text(s_lbl_inst_val, "0.0");
     }
     if (s_callbacks.on_reset_trip) {
         s_callbacks.on_reset_trip();

@@ -1118,7 +1118,7 @@ esp_err_t gt86_display_init(void)
         .psram_trans_align = 64,
         .num_fbs = 1, /* Single PSRAM FB scanned via bounce buffer; LVGL draws in internal SRAM */
 #if defined(ESP_IDF_VERSION_MAJOR) && (ESP_IDF_VERSION_MAJOR >= 5)
-        .bounce_buffer_size_px = LCD_H_RES * 10,
+        .bounce_buffer_size_px = LCD_H_RES * 12,
 #endif
         .clk_src = LCD_CLK_SRC_DEFAULT,
         .disp_gpio_num = -1,
@@ -1186,17 +1186,20 @@ esp_err_t gt86_display_init(void)
 #if defined(LVGL_VERSION_MAJOR) && (LVGL_VERSION_MAJOR >= 9)
     static uint8_t *buf1 = NULL;
     static uint8_t *buf2 = NULL;
-    const size_t buf_px = (size_t)LCD_H_RES * 12U;
+    const size_t buf_px = (size_t)LCD_H_RES * 10U;
     const size_t buf_bytes = buf_px * sizeof(uint16_t);
 #ifdef LV_DRAW_BUF_ALIGN
     const size_t buf_align = ((size_t)LV_DRAW_BUF_ALIGN > 4U) ? (size_t)LV_DRAW_BUF_ALIGN : 4U;
 #else
     const size_t buf_align = 4U;
 #endif
-    /* Single partial PSRAM buffer (frees 19.2 KB internal DRAM for Wi-Fi + SD DMA) */
+    /* Single partial Internal SRAM buffer (16 KB) to avoid PSRAM bus contention with RGB LCD DMA */
     if (!buf1) {
 #if __has_include("esp_heap_caps.h")
-        buf1 = (uint8_t *)heap_caps_aligned_alloc(buf_align, buf_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        buf1 = (uint8_t *)heap_caps_aligned_alloc(buf_align, buf_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (!buf1) {
+            buf1 = (uint8_t *)heap_caps_aligned_alloc(buf_align, buf_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        }
 #endif
         if (!buf1) {
             buf1 = (uint8_t *)malloc(buf_bytes);
@@ -1223,7 +1226,11 @@ esp_err_t gt86_display_init(void)
         esp_lcd_rgb_panel_event_callbacks_t cbs = {
             .on_color_trans_done = on_vsync_event,
         };
-        esp_lcd_rgb_panel_register_event_callbacks(s_panel_handle, &cbs, s_lv_display);
+        /* Pass NULL user_ctx so CONFIG_LCD_RGB_ISR_IRAM_SAFE accepts it even when s_lv_display is in PSRAM */
+        esp_err_t cb_err = esp_lcd_rgb_panel_register_event_callbacks(s_panel_handle, &cbs, NULL);
+        if (cb_err != ESP_OK) {
+            ESP_LOGE(TAG, "esp_lcd_rgb_panel_register_event_callbacks failed: %s", esp_err_to_name(cb_err));
+        }
     }
 #endif
     ESP_LOGI(TAG, "LVGL partial buffer mode enabled (RGB565, buf1=%p, buf2=%p, %u px, %u bytes)",
