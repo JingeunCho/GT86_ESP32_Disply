@@ -1028,7 +1028,11 @@ bool gt86_can_parse_frame(uint32_t can_id, const uint8_t *data, uint8_t dlc) {
                 data[1] == (GT86_OBD_MODE_CURRENT + 0x40)) {
                 uint8_t pid = data[2];
 
-                if (pid == GT86_OBD_PID_INTAKE_TEMP) {
+                if (pid == GT86_OBD_PID_CALC_LOAD) {
+                    s_telemetry.engine_load_pct   = ((float)data[3] * 100.0f) / 255.0f;
+                    s_telemetry.engine_load_valid = true;
+                    s_last_obd_resp_ms = esp_timer_get_time() / 1000LL;
+                } else if (pid == GT86_OBD_PID_INTAKE_TEMP) {
                     s_telemetry.intake_temp_c = (float)data[3] - 40.0f;
                     s_last_obd_resp_ms = esp_timer_get_time() / 1000LL;
                 } else if (pid == GT86_OBD_PID_STFT_B1) {
@@ -2121,6 +2125,8 @@ static void gt86_can_rx_task(void *pvParameters) {
                             pid = GT86_OBD_PID_CAT_TEMP;
                         } else if (slot == 3U || slot == 7U || slot == 11U || slot == 13U) {
                             pid = GT86_OBD_PID_MAF_RATE;
+                        } else if (slot == 2U || slot == 8U || slot == 12U) {
+                            pid = GT86_OBD_PID_CALC_LOAD;
                         } else if ((obd_poll_step & 1U) == 0U) {
                             pid = GT86_OBD_PID_CMD_EQUIV_RATIO;
                         } else if (s_obd_wr_pid != 0) {
@@ -2509,6 +2515,8 @@ void gt86_can_clear_obd_telemetry(void) {
         s_telemetry.maf_voltage      = 0.0f;
         s_telemetry.maf_volt_valid   = false;
         s_telemetry.engine_load      = 0.0f;
+        s_telemetry.engine_load_pct  = 0.0f;
+        s_telemetry.engine_load_valid = false;
         s_telemetry.knock_corr_deg   = 0.0f;
         s_telemetry.knock_corr_valid = false;
         s_telemetry.ign_adv_deg    = 0.0f;

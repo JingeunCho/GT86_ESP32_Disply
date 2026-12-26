@@ -239,6 +239,8 @@ static void gt86_telemetry_task(void *arg)
             hub_state.maf_gps          = can_telem.maf_gps;
             hub_state.maf_voltage      = can_telem.maf_voltage;
             hub_state.maf_volt_valid   = can_telem.maf_volt_valid;
+            hub_state.engine_load_pct  = can_telem.engine_load_pct;
+            hub_state.engine_load_valid = can_telem.engine_load_valid;
             hub_state.ign_adv_deg      = can_telem.ign_adv_deg;
             hub_state.trc_mode        = (uint8_t)can_telem.trc_mode;
             hub_state.cruise_state    = can_telem.cruise_state;

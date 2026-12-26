@@ -47,6 +47,8 @@ typedef struct {
     uint16_t rpm;              /* Engine RPM */
     float    speed_kmh;        /* Vehicle Speed (km/h) */
     float    throttle_pct;     /* Throttle pedal (0..100 %) */
+    float    engine_load_pct;  /* Calculated Engine Load (0..100 %, OBD PID 0x04) */
+    bool     engine_load_valid;/* True once OBD PID 0x04 Engine Load is received */
     float    brake_bar;        /* Brake fluid pressure (bar) */
     float    intake_temp;      /* Intake air temperature (℃) */
     float    ambient_temp;     /* Ambient outside air temperature (℃) */

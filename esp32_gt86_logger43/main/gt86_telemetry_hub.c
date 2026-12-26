@@ -126,8 +126,10 @@ void gt86_hub_sync_to_display(void)
         ui_data.fbkc_deg         = s_current_state.fbkc_deg;
         ui_data.iam              = s_current_state.iam;
         ui_data.knock_corr_deg   = s_current_state.knock_corr_deg;
-        ui_data.throttle_pct    = s_current_state.throttle_pct;
-        ui_data.brake_bar       = s_current_state.brake_bar;
+        ui_data.throttle_pct     = s_current_state.throttle_pct;
+        ui_data.engine_load_pct  = s_current_state.engine_load_pct;
+        ui_data.engine_load_valid = s_current_state.engine_load_valid;
+        ui_data.brake_bar        = s_current_state.brake_bar;
         ui_data.intake_temp     = s_current_state.intake_temp;
         ui_data.ambient_temp    = s_current_state.ambient_temp;
         ui_data.cat_temp        = s_current_state.cat_temp;

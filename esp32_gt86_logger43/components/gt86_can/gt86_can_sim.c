@@ -554,6 +554,13 @@ static void send_frame_7e8_obd_misc(const sim_dynamic_params_t *p) {
     uint16_t mv = (uint16_t)lroundf(p->battery_volt * 1000.0f);
     uint8_t d_volt[8] = { 0x04, 0x41, GT86_OBD_PID_CTRL_VOLT, (uint8_t)(mv >> 8), (uint8_t)(mv & 0xFFU), 0x55, 0x55, 0x55 };
     dispatch_sim_frame(GT86_CAN_ID_OBD_RESP, d_volt, 8);
+
+    float load_sim = 14.0f + p->throttle_pct * 0.84f;
+    if (load_sim < 0.0f) load_sim = 0.0f;
+    if (load_sim > 100.0f) load_sim = 100.0f;
+    uint8_t load_raw = (uint8_t)lroundf((load_sim * 255.0f) / 100.0f);
+    uint8_t d_load[8] = { 0x03, 0x41, GT86_OBD_PID_CALC_LOAD, load_raw, 0x55, 0x55, 0x55, 0x55 };
+    dispatch_sim_frame(GT86_CAN_ID_OBD_RESP, d_load, 8);
 }
 
 /* ============================================================================

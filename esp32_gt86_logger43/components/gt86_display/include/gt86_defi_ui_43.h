@@ -231,6 +231,8 @@ typedef struct {
     float    iam;              /* Ignition Advance Multiplier (0..1), UDS 0x23 / SSM 0xFFF8119C */
     float    knock_corr_deg;   /* Total Knock Correction (deg), UDS 0x23 / SSM 0x000022 */
     float    throttle_pct;     /* Throttle pedal position (0..100 %) */
+    float    engine_load_pct;  /* Calculated Engine Load (0..100 %, OBD PID 0x04) */
+    bool     engine_load_valid;/* True once OBD PID 0x04 Engine Load is received */
     float    brake_bar;        /* Brake fluid pressure (bar) */
     float    intake_temp;      /* Intake air temperature (℃) */
     float    ambient_temp;     /* Ambient outside air temperature (℃) */

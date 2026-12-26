@@ -486,6 +486,7 @@ static lv_timer_t *s_vbar_smooth_timer = NULL;
 
 /* Left Slot Zone: Gear, Speed, IAT, Range + Right Zone Row 0/Row 1 AUX Cards */
 static lv_obj_t *s_lbl_aux_gear = NULL;
+static lv_obj_t *s_lbl_engine_load = NULL;
 static lv_obj_t *s_lbl_speed = NULL;
 static lv_obj_t *s_lbl_iat = NULL;
 static lv_obj_t *s_lbl_range = NULL;
@@ -2436,6 +2437,10 @@ static void ceremony_anim_exec_cb(void *var, int32_t progress)
         lv_label_set_text(s_lbl_aux_gear, "N");
         lv_obj_set_style_text_color(s_lbl_aux_gear, COLOR_ACCENT_CYAN, 0);
     }
+    if (s_lbl_engine_load) {
+        lv_label_set_text(s_lbl_engine_load, "--");
+        lv_obj_set_style_text_color(s_lbl_engine_load, COLOR_TEXT_DIM, 0);
+    }
     if (s_lbl_speed) {
         lv_label_set_text(s_lbl_speed, "0");
         lv_obj_set_style_text_color(s_lbl_speed, COLOR_WARN_NORMAL, 0);
@@ -2732,6 +2737,7 @@ void gt86_ui_43_init(lv_obj_t *parent)
     s_lbl_fuel_val = NULL;
     s_bar_rpm = NULL;
     s_lbl_aux_gear = NULL;
+    s_lbl_engine_load = NULL;
     s_lbl_speed = NULL;
     s_lbl_iat = NULL;
     s_lbl_range = NULL;
@@ -3146,26 +3152,34 @@ void gt86_ui_43_init(lv_obj_t *parent)
 
         add_grid_line(left_slot_zone, s_lslot_hdiv[0], 20, 160, 239, 160);
 
-        /* Cell 2: 5:5 Split (y:160..368, h:208) — Left: GEAR (w:108), Right: Top VDC (104px) / Bottom CRUISE (104px) */
+        /* Cell 2: 2x2 Grid (y:160..368, h:208) — Top-Left: GEAR (104px) / Bottom-Left: LOAD (104px) | Top-Right: VDC (104px) / Bottom-Right: CRUISE (104px) */
         {
+            /* Left-Top: GEAR (x:21..129, y:160..264, w:108, h:104) */
             lv_obj_t *gear_cell = lv_obj_create(left_slot_zone);
             lv_obj_remove_style_all(gear_cell);
             lv_obj_set_pos(gear_cell, UI_SCALE_X(21), UI_SCALE_Y(160));
-            lv_obj_set_size(gear_cell, UI_SCALE_X(108), UI_SCALE_Y(208));
+            lv_obj_set_size(gear_cell, UI_SCALE_X(108), UI_SCALE_Y(104));
             lv_obj_set_scrollable(gear_cell, false);
             lv_obj_set_flex_flow(gear_cell, LV_FLEX_FLOW_COLUMN);
             lv_obj_set_flex_align(gear_cell, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-            lv_obj_set_style_pad_row(gear_cell, UI_SCALE_Y(6), 0);
+            lv_obj_set_style_pad_row(gear_cell, UI_SCALE_Y(2), 0);
 
             lv_obj_t *lbl_gear_title = lv_label_create(gear_cell);
             lv_label_set_text(lbl_gear_title, "GEAR");
-            lv_obj_set_style_text_font(lbl_gear_title, FONT_MINI_16, 0);
+            lv_obj_set_style_text_font(lbl_gear_title, FONT_MINI_14, 0);
             lv_obj_set_style_text_color(lbl_gear_title, COLOR_LABEL_BRIGHT, 0);
 
             s_lbl_aux_gear = lv_label_create(gear_cell);
             lv_label_set_text(s_lbl_aux_gear, "N");
             lv_obj_set_style_text_font(s_lbl_aux_gear, FONT_GEAR_56, 0);
             lv_obj_set_style_text_color(s_lbl_aux_gear, COLOR_ACCENT_CYAN, 0);
+
+            /* Left-Bottom: Engine Load % (x:21..129, y:264..368, w:108, h:104) */
+            s_lbl_engine_load = create_grid_cell(
+                left_slot_zone, UI_SCALE_X(21), UI_SCALE_Y(264), UI_SCALE_X(108),
+                UI_SCALE_Y(14), FONT_MINI_14, COLOR_LABEL_BRIGHT, "LOAD",
+                UI_SCALE_Y(44), FONT_VAL_32, COLOR_TEXT_DIM, "--",
+                "%", FONT_MINI_14);
 
             /* Right-Top: VDC Mode (x:131..239, y:160..263, w:108, h:104) */
             lv_obj_t *vdc_cell = lv_obj_create(left_slot_zone);
@@ -3231,7 +3245,7 @@ void gt86_ui_43_init(lv_obj_t *parent)
             lv_obj_set_style_text_font(s_lbl_cruise_pill, FONT_MINI_14, 0);
 
             add_grid_line(left_slot_zone, s_gear_vdiv, 130, 160, 130, 368);
-            add_grid_line(left_slot_zone, s_gear_hdiv, 130, 264, 239, 264);
+            add_grid_line(left_slot_zone, s_gear_hdiv, 20, 264, 239, 264);
         }
 
         add_grid_line(left_slot_zone, s_lslot_hdiv[1], 20, 368, 239, 368);
@@ -5407,6 +5421,26 @@ static void render_telemetry_43(const gt86_telemetry_43_t *data)
                 s_prev_spd_int = spd_curr;
                 snprintf(str_buf, sizeof(str_buf), "%d", (int)spd_curr);
                 lv_label_set_text(s_lbl_speed, str_buf);
+            }
+        }
+
+        /* Engine Load % (OBD-II PID 0x04) */
+        {
+            int32_t load_curr = data->engine_load_valid
+                ? (int32_t)(data->engine_load_pct + 0.5f) : -1;
+            if (load_curr > 100) load_curr = 100;
+            int32_t load_prev = s_prev_rendered_data.engine_load_valid
+                ? (int32_t)(s_prev_rendered_data.engine_load_pct + 0.5f) : -1;
+            if (load_prev > 100) load_prev = 100;
+            if ((force || load_curr != load_prev) && s_lbl_engine_load) {
+                if (load_curr < 0) {
+                    lv_label_set_text(s_lbl_engine_load, "--");
+                    lv_obj_set_style_text_color(s_lbl_engine_load, COLOR_TEXT_DIM, 0);
+                } else {
+                    snprintf(str_buf, sizeof(str_buf), "%d", (int)load_curr);
+                    lv_label_set_text(s_lbl_engine_load, str_buf);
+                    lv_obj_set_style_text_color(s_lbl_engine_load, COLOR_WARN_NORMAL, 0);
+                }
             }
         }
 

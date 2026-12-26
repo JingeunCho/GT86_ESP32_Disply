@@ -58,6 +58,7 @@ typedef enum {
 #define GR86_CAN_ID_TEMPS               0x345           /*!< 837:  GR86 Engine Oil/Water/Intake temps (byte - 40 C) */
 
 #define GT86_OBD_MODE_CURRENT           0x01            /*!< OBD-II Mode 01: Current Powertrain Diagnostic Data */
+#define GT86_OBD_PID_CALC_LOAD          0x04            /*!< PID 0x04: Calculated Engine Load (A * 100 / 255 %) */
 #define GT86_OBD_PID_STFT_B1            0x06            /*!< PID 0x06: Short Term Fuel Trim Bank 1 ((A-128)*100/128 %) */
 #define GT86_OBD_PID_LTFT_B1            0x07            /*!< PID 0x07: Long Term Fuel Trim Bank 1 ((A-128)*100/128 %) */
 #define GT86_OBD_PID_IGN_ADVANCE        0x0E            /*!< PID 0x0E: Ignition Timing Advance (A/2 - 64 deg) */
@@ -345,6 +346,8 @@ typedef struct {
     float maf_voltage;           /*!< MAF Sensor Voltage (V) via UDS 0x23 / SSM 0x00001D */
     bool  maf_volt_valid;        /*!< True once MAF Voltage response is received */
     float engine_load;           /*!< Calculated Engine Load (g/rev) = MAF * 60 / RPM */
+    float engine_load_pct;       /*!< Calculated Engine Load (%) via OBD-II PID 0x04 (0..100%) */
+    bool  engine_load_valid;     /*!< True once OBD-II PID 0x04 Engine Load response is received */
     float knock_corr_deg;        /*!< Total Knock Correction (deg) via UDS 0x23 / SSM 0x000022 */
     bool  knock_corr_valid;      /*!< True once Knock Correction response is received */
     float ign_adv_deg;           /*!< Ignition Timing Advance (deg) via OBD-II PID 0x0E */
