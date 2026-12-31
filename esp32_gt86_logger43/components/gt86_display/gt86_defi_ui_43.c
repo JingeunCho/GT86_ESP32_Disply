@@ -5285,6 +5285,11 @@ static inline int32_t round_tenths(float v)
     return (v >= 0.0f) ? (int32_t)(v * 10.0f + 0.5f) : (int32_t)(v * 10.0f - 0.5f);
 }
 
+static inline int round_temp_i(float v)
+{
+    return (v >= 0.0f) ? (int)(v + 0.5f) : (int)(v - 0.5f);
+}
+
 static void update_aux_afr_label(lv_obj_t *lbl, bool force, float curr_v, float prev_v,
                                  lv_color_t active_col, lv_color_t prev_col)
 {
@@ -5450,11 +5455,11 @@ static void render_telemetry_43(const gt86_telemetry_43_t *data)
             }
         }
 
-        int32_t iat_curr = (int32_t)(data->intake_temp >= 0.0f ? (data->intake_temp + 0.5f) : (data->intake_temp - 0.5f));
-        int32_t iat_prev = (int32_t)(s_prev_rendered_data.intake_temp >= 0.0f ? (s_prev_rendered_data.intake_temp + 0.5f) : (s_prev_rendered_data.intake_temp - 0.5f));
+        int iat_curr = round_temp_i(data->intake_temp);
+        int iat_prev = round_temp_i(s_prev_rendered_data.intake_temp);
         if (force || iat_curr != iat_prev) {
             if (s_lbl_iat) {
-                snprintf(str_buf, sizeof(str_buf), "%d", (int)iat_curr);
+                snprintf(str_buf, sizeof(str_buf), "%d", iat_curr);
                 lv_label_set_text(s_lbl_iat, str_buf);
             }
         }
@@ -5650,22 +5655,26 @@ static void render_telemetry_43(const gt86_telemetry_43_t *data)
 
     /* Water Temp (Segmented Zone + Cold Override + Differential Strip Redraw) */
     bool water_col_dirty = force || color_changed(col_water, s_prev_col_water);
-    if (water_col_dirty || (int)data->water_temp != (int)s_prev_rendered_data.water_temp) {
+    int wt_curr = round_temp_i(data->water_temp);
+    int wt_prev = round_temp_i(s_prev_rendered_data.water_temp);
+    if (water_col_dirty || wt_curr != wt_prev) {
         bool water_cold = (data->water_temp <= (float)s_thresholds.water_cold_c);
-        snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, (int)data->water_temp);
+        snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, wt_curr);
         update_vertical_gauge(&s_vbars[0], s_lbl_water_title, s_lbl_water_val,
-                              (int32_t)data->water_temp, water_cold,
+                              (int32_t)wt_curr, water_cold,
                               s_thresholds.water_warn_c, s_thresholds.water_danger_c,
                               str_buf, col_water, water_col_dirty, force);
     }
 
     /* Oil Temp (Segmented Zone + Cold Override + Differential Strip Redraw) */
     bool oilt_col_dirty = force || color_changed(col_oilt, s_prev_col_oilt);
-    if (oilt_col_dirty || (int)data->oil_temp != (int)s_prev_rendered_data.oil_temp) {
+    int ot_curr = round_temp_i(data->oil_temp);
+    int ot_prev = round_temp_i(s_prev_rendered_data.oil_temp);
+    if (oilt_col_dirty || ot_curr != ot_prev) {
         bool oilt_cold = (data->oil_temp <= (float)s_thresholds.oil_cold_c);
-        snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, (int)data->oil_temp);
+        snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, ot_curr);
         update_vertical_gauge(&s_vbars[1], s_lbl_oilt_title, s_lbl_oilt_val,
-                              (int32_t)data->oil_temp, oilt_cold,
+                              (int32_t)ot_curr, oilt_cold,
                               s_thresholds.oil_warn_c, s_thresholds.oil_danger_c,
                               str_buf, col_oilt, oilt_col_dirty, force);
     }
@@ -5902,16 +5911,20 @@ static void render_track_tile_43(const gt86_telemetry_43_t *data)
     if (s_lbl_track_wt) {
         bool col_dirty = force || color_changed(col_wt, s_track_prev_col_wt);
         if (col_dirty) lv_obj_set_style_text_color(s_lbl_track_wt, col_wt, 0);
-        if (force || round_tenths(data->water_temp) != round_tenths(s_track_prev_data.water_temp)) {
-            snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, (int)(data->water_temp + 0.5f));
+        int wt_curr = round_temp_i(data->water_temp);
+        int wt_prev = round_temp_i(s_track_prev_data.water_temp);
+        if (force || wt_curr != wt_prev) {
+            snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, wt_curr);
             lv_label_set_text(s_lbl_track_wt, str_buf);
         }
     }
     if (s_lbl_track_ot) {
         bool col_dirty = force || color_changed(col_ot, s_track_prev_col_ot);
         if (col_dirty) lv_obj_set_style_text_color(s_lbl_track_ot, col_ot, 0);
-        if (force || round_tenths(data->oil_temp) != round_tenths(s_track_prev_data.oil_temp)) {
-            snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, (int)(data->oil_temp + 0.5f));
+        int ot_curr = round_temp_i(data->oil_temp);
+        int ot_prev = round_temp_i(s_track_prev_data.oil_temp);
+        if (force || ot_curr != ot_prev) {
+            snprintf(str_buf, sizeof(str_buf), "%d " UNIT_DEG_C, ot_curr);
             lv_label_set_text(s_lbl_track_ot, str_buf);
         }
     }
@@ -7748,8 +7761,14 @@ void gt86_ui_43_reset_peaks(void)
 {
     s_track_peak_g  = 0.0f;
     s_track_top_spd = 0.0f;
-    if (s_lbl_track_pk_g) lv_label_set_text(s_lbl_track_pk_g, "0.00 G");
+    if (s_lbl_track_pk_g) lv_label_set_text(s_lbl_track_pk_g, "PK 0.0");
     if (s_lbl_track_top)  lv_label_set_text(s_lbl_track_top, "0 km/h");
+    s_wot_peak_whp      = 0.0f;
+    s_wot_peak_trq      = 0.0f;
+    s_wot_prev_pk_whp   = -1;
+    s_wot_prev_pk_trq10 = -1;
+    if (s_wot_lbl_whp_pk) lv_label_set_text(s_wot_lbl_whp_pk, "PK 0 hp");
+    if (s_wot_lbl_trq_pk) lv_label_set_text(s_wot_lbl_trq_pk, "PK 0.0 kg.m");
     if (s_callbacks.on_reset_peaks) {
         s_callbacks.on_reset_peaks();
     }

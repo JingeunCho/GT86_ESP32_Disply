@@ -45,6 +45,10 @@ void gt86_ble_set_drivetrain_config(const uint16_t gear_ratio_m[6],
                                     uint8_t tire_aspect_pct,
                                     uint8_t tire_rim_in) __attribute__((weak));
 void gt86_trip_set_auto_reset_mode(int mode) __attribute__((weak));
+esp_err_t gt86_engine_set_thresholds(float water_caution_c, float water_danger_c,
+                                     float oil_temp_caution_c, float oil_temp_danger_c,
+                                     float oil_press_caution_bar, float oil_press_danger_bar) __attribute__((weak));
+esp_err_t gt86_trip_fuel_set_fuel_thresholds(uint8_t warn_pct, uint8_t danger_pct) __attribute__((weak));
 #if !defined(CONFIG_GT86_PRODUCTION_BUILD)
 esp_err_t gt86_engine_clear_oil_press_sensor(void) __attribute__((weak));
 esp_err_t gt86_engine_reset_live_state(void) __attribute__((weak));
@@ -816,6 +820,12 @@ __attribute__((weak)) void gt86_app_on_sniffer_exit(void) {}
 __attribute__((weak)) void gt86_app_on_sniffer_rec_toggle(void) {}
 __attribute__((weak)) void gt86_app_on_sniffer_filter_changed(uint8_t mode) { (void)mode; }
 __attribute__((weak)) void gt86_app_on_sniffer_format_changed(uint8_t mode) { (void)mode; }
+__attribute__((weak)) void gt86_app_request_reboot(void)
+{
+#if __has_include("esp_system.h")
+    esp_restart();
+#endif
+}
 
 static void on_display_tile_changed(uint8_t tile_index)
 {
@@ -905,10 +915,8 @@ static esp_timer_handle_t s_usb_reboot_timer = NULL;
 static void usb_flash_reboot_timer_cb(void *arg)
 {
     (void)arg;
-#if __has_include("esp_system.h")
-    ESP_LOGW(TAG, "Rebooting to apply USB Flash / CAN hardware mux on GPIO19/20...");
-    esp_restart();
-#endif
+    ESP_LOGW(TAG, "Requesting Core 0 NVS flush & reboot to apply USB Flash / CAN hardware mux on GPIO19/20...");
+    gt86_app_request_reboot();
 }
 
 static void on_display_usb_flash_toggled(bool enabled)
@@ -1046,6 +1054,23 @@ static void on_display_drivetrain_changed(const gt86_ui_drivetrain_t *ui_cfg)
     push_drivetrain_to_ble(&cfg);
 }
 
+static void push_thresholds_to_domains(const gt86_thresholds_cfg_t *cfg)
+{
+    if (!cfg) return;
+    if (gt86_engine_set_thresholds) {
+        float low_bar = (float)cfg->oilp_low_x10 / 10.0f;
+        (void)gt86_engine_set_thresholds((float)cfg->water_warn_c,
+                                         (float)cfg->water_danger_c,
+                                         (float)cfg->oil_warn_c,
+                                         (float)cfg->oil_danger_c,
+                                         low_bar + 0.6f,
+                                         low_bar);
+    }
+    if (gt86_trip_fuel_set_fuel_thresholds) {
+        (void)gt86_trip_fuel_set_fuel_thresholds(cfg->fuel_warn_pct, cfg->fuel_danger_pct);
+    }
+}
+
 static void on_display_thresholds_changed(const gt86_ui_thresholds_t *ui_cfg)
 {
     if (!ui_cfg) return;
@@ -1065,6 +1090,7 @@ static void on_display_thresholds_changed(const gt86_ui_thresholds_t *ui_cfg)
         .rpm_max_x100    = ui_cfg->rpm_max_x100,
     };
     gt86_settings_set_thresholds(&cfg);
+    push_thresholds_to_domains(&cfg);
 #if !defined(CONFIG_GT86_PRODUCTION_BUILD)
     gt86_can_sim_set_max_rpm((uint16_t)cfg.rpm_max_x100 * 100U);
 #endif
@@ -1118,7 +1144,7 @@ esp_err_t gt86_display_init(void)
         .psram_trans_align = 64,
         .num_fbs = 1, /* Single PSRAM FB scanned via bounce buffer; LVGL draws in internal SRAM */
 #if defined(ESP_IDF_VERSION_MAJOR) && (ESP_IDF_VERSION_MAJOR >= 5)
-        .bounce_buffer_size_px = LCD_H_RES * 12,
+        .bounce_buffer_size_px = LCD_H_RES * 10,
 #endif
         .clk_src = LCD_CLK_SRC_DEFAULT,
         .disp_gpio_num = -1,
@@ -1186,14 +1212,14 @@ esp_err_t gt86_display_init(void)
 #if defined(LVGL_VERSION_MAJOR) && (LVGL_VERSION_MAJOR >= 9)
     static uint8_t *buf1 = NULL;
     static uint8_t *buf2 = NULL;
-    const size_t buf_px = (size_t)LCD_H_RES * 10U;
+    const size_t buf_px = (size_t)LCD_H_RES * 8U;
     const size_t buf_bytes = buf_px * sizeof(uint16_t);
 #ifdef LV_DRAW_BUF_ALIGN
     const size_t buf_align = ((size_t)LV_DRAW_BUF_ALIGN > 4U) ? (size_t)LV_DRAW_BUF_ALIGN : 4U;
 #else
     const size_t buf_align = 4U;
 #endif
-    /* Single partial Internal SRAM buffer (16 KB) to avoid PSRAM bus contention with RGB LCD DMA */
+    /* Single partial Internal SRAM buffer (12.8 KB) to avoid PSRAM bus contention with RGB LCD DMA */
     if (!buf1) {
 #if __has_include("esp_heap_caps.h")
         buf1 = (uint8_t *)heap_caps_aligned_alloc(buf_align, buf_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -1394,6 +1420,7 @@ esp_err_t gt86_display_init(void)
             .rpm_max_x100    = th_cfg.rpm_max_x100,
         };
         gt86_ui_43_set_thresholds(&ui_th);
+        push_thresholds_to_domains(&th_cfg);
 #if !defined(CONFIG_GT86_PRODUCTION_BUILD)
         gt86_can_sim_set_max_rpm((uint16_t)th_cfg.rpm_max_x100 * 100U);
 #endif

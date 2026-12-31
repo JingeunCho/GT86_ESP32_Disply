@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "nvs_flash.h"
 #include "nvs.h"
 
@@ -30,7 +31,8 @@ static const char *TAG = "GT86_CFG";
 }
 
 /* Thread-safe state variables */
-static SemaphoreHandle_t s_settings_mutex = NULL;
+static SemaphoreHandle_t s_settings_mutex  = NULL;
+static SemaphoreHandle_t s_nvs_flush_mutex = NULL;
 static uint8_t s_day_brightness   = GT86_BL_DAY_DEFAULT;
 static uint8_t s_night_brightness = GT86_BL_NIGHT_DEFAULT;
 static uint8_t s_ble_enabled      = GT86_BLE_EN_DEFAULT;
@@ -44,6 +46,30 @@ static uint8_t s_wifi_auto_off    = GT86_WIFI_OFF_DEFAULT;
 static bool    s_is_night_mode    = false;
 static bool    s_initialized      = false;
 static gt86_drivetrain_cfg_t s_drivetrain_cfg = GT86_DRIVETRAIN_DEFAULTS_INIT;
+
+/* Deferred NVS commit dirty bitmask & debounce timestamp (flushed on Core 0) */
+#define CFG_DIRTY_DAY_BL      (1U << 0)
+#define CFG_DIRTY_NIGHT_BL    (1U << 1)
+#define CFG_DIRTY_BLE_EN      (1U << 2)
+#define CFG_DIRTY_WIFI_EN     (1U << 3)
+#define CFG_DIRTY_SIM_EN      (1U << 4)
+#define CFG_DIRTY_USB_EN      (1U << 5)
+#define CFG_DIRTY_TRIP_RST    (1U << 6)
+#define CFG_DIRTY_CAR_MDL     (1U << 7)
+#define CFG_DIRTY_DOOR_LOCK   (1U << 8)
+#define CFG_DIRTY_WIFI_OFF    (1U << 9)
+#define CFG_DIRTY_DRIVETRAIN  (1U << 10)
+#define CFG_DIRTY_THRESHOLDS  (1U << 11)
+#define CFG_NVS_DEBOUNCE_MS   300LL
+
+static volatile uint32_t s_nvs_dirty_mask = 0;
+static volatile int64_t  s_nvs_dirty_ms   = 0;
+
+static inline void mark_nvs_dirty(uint32_t bits)
+{
+    __atomic_store_n(&s_nvs_dirty_ms, esp_timer_get_time() / 1000LL, __ATOMIC_RELEASE);
+    __atomic_fetch_or(&s_nvs_dirty_mask, bits, __ATOMIC_ACQ_REL);
+}
 
 #define GT86_THRESHOLDS_DEFAULTS_INIT {                                         \
     .water_cold_c    = GT86_TH_WATER_COLD_DEFAULT,                              \
@@ -211,6 +237,13 @@ esp_err_t gt86_settings_init(void)
         s_settings_mutex = xSemaphoreCreateMutex();
         if (!s_settings_mutex) {
             ESP_LOGE(TAG, "Failed to allocate settings mutex");
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    if (!s_nvs_flush_mutex) {
+        s_nvs_flush_mutex = xSemaphoreCreateMutex();
+        if (!s_nvs_flush_mutex) {
+            ESP_LOGE(TAG, "Failed to allocate NVS flush mutex");
             return ESP_ERR_NO_MEM;
         }
     }
@@ -426,20 +459,10 @@ esp_err_t gt86_settings_set_day_brightness(uint8_t val)
         return ESP_OK;
     }
 
-    /* Persist to NVS */
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_DAY_BL, val);
-        nvs_commit(handle);
-        nvs_close(handle);
-        ESP_LOGI(TAG, "NVS commit: Day brightness updated %d%% -> %d%%", s_day_brightness, val);
-    } else {
-        ESP_LOGE(TAG, "NVS error saving day_bl: %s", esp_err_to_name(err));
-    }
-
+    /* Update RAM shadow immediately and defer NVS commit to Core 0 */
     s_day_brightness = val;
     bool should_apply = !s_is_night_mode;
+    mark_nvs_dirty(CFG_DIRTY_DAY_BL);
     xSemaphoreGive(s_settings_mutex);
 
     /* If currently in Day mode, immediately ramp backlight to new setting */
@@ -447,7 +470,7 @@ esp_err_t gt86_settings_set_day_brightness(uint8_t val)
         gt86_display_set_backlight_fade(val, 300);
     }
 
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_night_brightness(void)
@@ -476,20 +499,10 @@ esp_err_t gt86_settings_set_night_brightness(uint8_t val)
         return ESP_OK;
     }
 
-    /* Persist to NVS */
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_NIGHT_BL, val);
-        nvs_commit(handle);
-        nvs_close(handle);
-        ESP_LOGI(TAG, "NVS commit: Night brightness updated %d%% -> %d%%", s_night_brightness, val);
-    } else {
-        ESP_LOGE(TAG, "NVS error saving night_bl: %s", esp_err_to_name(err));
-    }
-
+    /* Update RAM shadow immediately and defer NVS commit to Core 0 */
     s_night_brightness = val;
     bool should_apply = s_is_night_mode;
+    mark_nvs_dirty(CFG_DIRTY_NIGHT_BL);
     xSemaphoreGive(s_settings_mutex);
 
     /* If currently in Night mode, immediately ramp backlight to new setting */
@@ -497,7 +510,7 @@ esp_err_t gt86_settings_set_night_brightness(uint8_t val)
         gt86_display_set_backlight_fade(val, 300);
     }
 
-    return err;
+    return ESP_OK;
 }
 
 void gt86_settings_set_headlight_state(bool lights_on)
@@ -571,25 +584,20 @@ esp_err_t gt86_settings_set_ble_enabled(uint8_t val)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        if (s_ble_enabled != val) {
-            nvs_set_u8(handle, GT86_NVS_KEY_BLE_EN, val);
-        }
-        if (clear_wifi) {
-            nvs_set_u8(handle, GT86_NVS_KEY_WIFI_EN, 0);
-        }
-        nvs_commit(handle);
-        nvs_close(handle);
+    uint32_t dirty = 0;
+    if (s_ble_enabled != val) {
+        s_ble_enabled = val;
+        dirty |= CFG_DIRTY_BLE_EN;
     }
-
-    s_ble_enabled = val;
     if (clear_wifi) {
         s_wifi_enabled = 0;
+        dirty |= CFG_DIRTY_WIFI_EN;
+    }
+    if (dirty != 0U) {
+        mark_nvs_dirty(dirty);
     }
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_wifi_enabled(void)
@@ -614,25 +622,20 @@ esp_err_t gt86_settings_set_wifi_enabled(uint8_t val)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        if (s_wifi_enabled != val) {
-            nvs_set_u8(handle, GT86_NVS_KEY_WIFI_EN, val);
-        }
-        if (clear_ble) {
-            nvs_set_u8(handle, GT86_NVS_KEY_BLE_EN, 0);
-        }
-        nvs_commit(handle);
-        nvs_close(handle);
+    uint32_t dirty = 0;
+    if (s_wifi_enabled != val) {
+        s_wifi_enabled = val;
+        dirty |= CFG_DIRTY_WIFI_EN;
     }
-
-    s_wifi_enabled = val;
     if (clear_ble) {
         s_ble_enabled = 0;
+        dirty |= CFG_DIRTY_BLE_EN;
+    }
+    if (dirty != 0U) {
+        mark_nvs_dirty(dirty);
     }
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_sim_enabled(void)
@@ -656,17 +659,10 @@ esp_err_t gt86_settings_set_sim_enabled(uint8_t val)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_SIM_EN, val);
-        nvs_commit(handle);
-        nvs_close(handle);
-    }
-
     s_sim_enabled = val;
+    mark_nvs_dirty(CFG_DIRTY_SIM_EN);
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_usb_enabled(void)
@@ -690,17 +686,10 @@ esp_err_t gt86_settings_set_usb_enabled(uint8_t val)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_USB_EN, val);
-        nvs_commit(handle);
-        nvs_close(handle);
-    }
-
     s_usb_enabled = val;
+    mark_nvs_dirty(CFG_DIRTY_USB_EN);
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_trip_auto_reset(void)
@@ -724,17 +713,10 @@ esp_err_t gt86_settings_set_trip_auto_reset(uint8_t mode)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_TRIP_RST, mode);
-        nvs_commit(handle);
-        nvs_close(handle);
-    }
-
     s_trip_auto_reset = mode;
+    mark_nvs_dirty(CFG_DIRTY_TRIP_RST);
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_car_model(void)
@@ -758,17 +740,10 @@ esp_err_t gt86_settings_set_car_model(uint8_t model)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_CAR_MDL, model);
-        nvs_commit(handle);
-        nvs_close(handle);
-    }
-
     s_car_model = model;
+    mark_nvs_dirty(CFG_DIRTY_CAR_MDL);
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_auto_door_lock(void)
@@ -792,17 +767,10 @@ esp_err_t gt86_settings_set_auto_door_lock(uint8_t enable)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_DOOR_LOCK, enable);
-        nvs_commit(handle);
-        nvs_close(handle);
-    }
-
     s_auto_door_lock = enable;
+    mark_nvs_dirty(CFG_DIRTY_DOOR_LOCK);
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 uint8_t gt86_settings_get_wifi_auto_off(void)
@@ -826,17 +794,10 @@ esp_err_t gt86_settings_set_wifi_auto_off(uint8_t mode)
         return ESP_OK;
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        nvs_set_u8(handle, GT86_NVS_KEY_WIFI_OFF, mode);
-        nvs_commit(handle);
-        nvs_close(handle);
-    }
-
     s_wifi_auto_off = mode;
+    mark_nvs_dirty(CFG_DIRTY_WIFI_OFF);
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 void gt86_settings_get_drivetrain(gt86_drivetrain_cfg_t *out_cfg)
@@ -865,25 +826,10 @@ esp_err_t gt86_settings_set_drivetrain(const gt86_drivetrain_cfg_t *cfg)
         return ESP_OK; /* Skip redundant flash write */
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        for (int i = 0; i < 6; i++) {
-            nvs_set_u16(handle, s_gear_nvs_keys[i], next.gear_ratio_m[i]);
-        }
-        nvs_set_u16(handle, GT86_NVS_KEY_GR_FIN, next.final_drive_m);
-        nvs_set_u16(handle, GT86_NVS_KEY_TR_W,   next.tire_width_mm);
-        nvs_set_u8(handle,  GT86_NVS_KEY_TR_AR,  next.tire_aspect_pct);
-        nvs_set_u8(handle,  GT86_NVS_KEY_TR_RIM, next.tire_rim_in);
-        err = nvs_commit(handle);
-        nvs_close(handle);
-    }
-
-    if (err == ESP_OK) {
-        s_drivetrain_cfg = next;
-    }
+    s_drivetrain_cfg = next;
+    mark_nvs_dirty(CFG_DIRTY_DRIVETRAIN);
     xSemaphoreGive(s_settings_mutex);
-    return err;
+    return ESP_OK;
 }
 
 void gt86_settings_get_thresholds(gt86_thresholds_cfg_t *out_cfg)
@@ -912,22 +858,120 @@ esp_err_t gt86_settings_set_thresholds(const gt86_thresholds_cfg_t *cfg)
         return ESP_OK; /* Skip redundant flash write */
     }
 
-    nvs_handle_t handle;
-    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
-    if (err == ESP_OK) {
-        for (size_t i = 0; i < sizeof(s_threshold_specs) / sizeof(s_threshold_specs[0]); i++) {
-            uint8_t v = *((const uint8_t *)&next + s_threshold_specs[i].offset);
-            nvs_set_u8(handle, s_threshold_specs[i].key, v);
+    s_thresholds_cfg = next;
+    mark_nvs_dirty(CFG_DIRTY_THRESHOLDS);
+    xSemaphoreGive(s_settings_mutex);
+    return ESP_OK;
+}
+
+static void flush_pending_nvs_internal(bool force)
+{
+    if (!s_initialized || !s_settings_mutex || !s_nvs_flush_mutex) {
+        return;
+    }
+    uint32_t mask = __atomic_load_n(&s_nvs_dirty_mask, __ATOMIC_ACQUIRE);
+    if (mask == 0U) {
+        return;
+    }
+    if (!force) {
+        int64_t now_ms   = esp_timer_get_time() / 1000LL;
+        int64_t dirty_ms = __atomic_load_n(&s_nvs_dirty_ms, __ATOMIC_ACQUIRE);
+        if ((now_ms - dirty_ms) < CFG_NVS_DEBOUNCE_MS) {
+            return;
         }
-        err = nvs_commit(handle);
-        nvs_close(handle);
     }
 
-    if (err == ESP_OK) {
-        s_thresholds_cfg = next;
+    /* Serialize concurrent NVS flushes outside s_settings_mutex (lock order: s_nvs_flush_mutex -> s_settings_mutex) */
+    TickType_t flush_wait = force ? portMAX_DELAY : pdMS_TO_TICKS(50);
+    if (xSemaphoreTake(s_nvs_flush_mutex, flush_wait) != pdTRUE) {
+        return;
     }
+
+    /* Snapshot RAM shadow under mutex and atomically claim dirty bits */
+    uint8_t day_bl = 0, night_bl = 0, ble_en = 0, wifi_en = 0, sim_en = 0;
+    uint8_t usb_en = 0, trip_rst = 0, car_mdl = 0, door_lk = 0, wifi_off = 0;
+    gt86_drivetrain_cfg_t dt_copy;
+    gt86_thresholds_cfg_t th_copy;
+
+    if (xSemaphoreTake(s_settings_mutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+        xSemaphoreGive(s_nvs_flush_mutex);
+        return;
+    }
+    mask = __atomic_exchange_n(&s_nvs_dirty_mask, 0U, __ATOMIC_ACQ_REL);
+    if (mask == 0U) {
+        xSemaphoreGive(s_settings_mutex);
+        xSemaphoreGive(s_nvs_flush_mutex);
+        return;
+    }
+    day_bl   = s_day_brightness;
+    night_bl = s_night_brightness;
+    ble_en   = s_ble_enabled;
+    wifi_en  = s_wifi_enabled;
+    sim_en   = s_sim_enabled;
+    usb_en   = s_usb_enabled;
+    trip_rst = s_trip_auto_reset;
+    car_mdl  = s_car_model;
+    door_lk  = s_auto_door_lock;
+    wifi_off = s_wifi_auto_off;
+    dt_copy  = s_drivetrain_cfg;
+    th_copy  = s_thresholds_cfg;
     xSemaphoreGive(s_settings_mutex);
-    return err;
+
+    /* Perform coalesced NVS commit outside settings mutex so Core 1 never stalls */
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(GT86_SETTINGS_NVS_NAMESPACE, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Deferred NVS open failed: %s", esp_err_to_name(err));
+        __atomic_fetch_or(&s_nvs_dirty_mask, mask, __ATOMIC_ACQ_REL);
+        xSemaphoreGive(s_nvs_flush_mutex);
+        return;
+    }
+
+    if (mask & CFG_DIRTY_DAY_BL)    nvs_set_u8(handle, GT86_NVS_KEY_DAY_BL,    day_bl);
+    if (mask & CFG_DIRTY_NIGHT_BL)  nvs_set_u8(handle, GT86_NVS_KEY_NIGHT_BL,  night_bl);
+    if (mask & CFG_DIRTY_BLE_EN)    nvs_set_u8(handle, GT86_NVS_KEY_BLE_EN,    ble_en);
+    if (mask & CFG_DIRTY_WIFI_EN)   nvs_set_u8(handle, GT86_NVS_KEY_WIFI_EN,   wifi_en);
+    if (mask & CFG_DIRTY_SIM_EN)    nvs_set_u8(handle, GT86_NVS_KEY_SIM_EN,    sim_en);
+    if (mask & CFG_DIRTY_USB_EN)    nvs_set_u8(handle, GT86_NVS_KEY_USB_EN,    usb_en);
+    if (mask & CFG_DIRTY_TRIP_RST)  nvs_set_u8(handle, GT86_NVS_KEY_TRIP_RST,  trip_rst);
+    if (mask & CFG_DIRTY_CAR_MDL)   nvs_set_u8(handle, GT86_NVS_KEY_CAR_MDL,   car_mdl);
+    if (mask & CFG_DIRTY_DOOR_LOCK) nvs_set_u8(handle, GT86_NVS_KEY_DOOR_LOCK, door_lk);
+    if (mask & CFG_DIRTY_WIFI_OFF)  nvs_set_u8(handle, GT86_NVS_KEY_WIFI_OFF,  wifi_off);
+    if (mask & CFG_DIRTY_DRIVETRAIN) {
+        for (int i = 0; i < 6; i++) {
+            nvs_set_u16(handle, s_gear_nvs_keys[i], dt_copy.gear_ratio_m[i]);
+        }
+        nvs_set_u16(handle, GT86_NVS_KEY_GR_FIN, dt_copy.final_drive_m);
+        nvs_set_u16(handle, GT86_NVS_KEY_TR_W,   dt_copy.tire_width_mm);
+        nvs_set_u8(handle,  GT86_NVS_KEY_TR_AR,  dt_copy.tire_aspect_pct);
+        nvs_set_u8(handle,  GT86_NVS_KEY_TR_RIM, dt_copy.tire_rim_in);
+    }
+    if (mask & CFG_DIRTY_THRESHOLDS) {
+        for (size_t i = 0; i < sizeof(s_threshold_specs) / sizeof(s_threshold_specs[0]); i++) {
+            uint8_t v = *((const uint8_t *)&th_copy + s_threshold_specs[i].offset);
+            nvs_set_u8(handle, s_threshold_specs[i].key, v);
+        }
+    }
+
+    err = nvs_commit(handle);
+    nvs_close(handle);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Deferred NVS commit failed: %s", esp_err_to_name(err));
+        __atomic_fetch_or(&s_nvs_dirty_mask, mask, __ATOMIC_ACQ_REL);
+    } else {
+        ESP_LOGI(TAG, "Deferred NVS commit completed (mask=0x%03lx)", (unsigned long)mask);
+    }
+    xSemaphoreGive(s_nvs_flush_mutex);
+}
+
+void gt86_settings_flush_pending_nvs(void)
+{
+    flush_pending_nvs_internal(false);
+}
+
+void gt86_settings_flush_pending_nvs_now(void)
+{
+    flush_pending_nvs_internal(true);
 }
 
 esp_err_t gt86_settings_register_headlight_cb(gt86_headlight_change_cb_t cb, void *user_ctx)

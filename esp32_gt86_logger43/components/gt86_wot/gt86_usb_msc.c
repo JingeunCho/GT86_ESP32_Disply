@@ -85,10 +85,16 @@ bool gt86_usb_msc_is_active(void)
 esp_err_t gt86_usb_msc_start(void)
 {
 #if defined(CONFIG_TINYUSB_MSC_ENABLED) && CONFIG_TINYUSB_MSC_ENABLED
+    if (!gt86_wot_mode_lock(2000)) {
+        ESP_LOGW(TAG, "USB Disk Mode start timed out waiting for mode arbitration lock");
+        return ESP_ERR_TIMEOUT;
+    }
     if (__atomic_load_n(&s_msc_active, __ATOMIC_ACQUIRE)) {
+        gt86_wot_mode_unlock();
         return ESP_OK;
     }
     if (__atomic_exchange_n(&s_msc_busy, true, __ATOMIC_ACQ_REL)) {
+        gt86_wot_mode_unlock();
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -96,6 +102,7 @@ esp_err_t gt86_usb_msc_start(void)
         ESP_LOGW(TAG, "Cannot start USB Disk Mode while Passive CAN Sniffer is active");
         gt86_display_set_usb_disk_state(false, "SNIFFER 활성");
         __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
+        gt86_wot_mode_unlock();
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -113,6 +120,7 @@ esp_err_t gt86_usb_msc_start(void)
         ESP_LOGW(TAG, "Cannot start USB Disk Mode: MicroSD unavailable (%s)", esp_err_to_name(err));
         gt86_display_set_usb_disk_state(false, "SD 없음");
         __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
+        gt86_wot_mode_unlock();
         return (err != ESP_OK) ? err : ESP_ERR_NOT_FOUND;
     }
 
@@ -147,6 +155,7 @@ esp_err_t gt86_usb_msc_start(void)
         }
         gt86_display_set_usb_disk_state(false, "USB 연결 없음");
         __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
+        gt86_wot_mode_unlock();
         return err;
     }
 
@@ -171,11 +180,13 @@ esp_err_t gt86_usb_msc_start(void)
         }
         gt86_display_set_usb_disk_state(false, "USB 연결 없음");
         __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
+        gt86_wot_mode_unlock();
         return err;
     }
 
     __atomic_store_n(&s_msc_active, true, __ATOMIC_RELEASE);
     __atomic_store_n(&s_msc_busy, false, __ATOMIC_RELEASE);
+    gt86_wot_mode_unlock();
     gt86_display_set_usb_disk_state(true, "USB 디스크 활성");
     ESP_LOGI(TAG, "USB Disk Mode ACTIVE (PC removable drive ready)");
     return ESP_OK;

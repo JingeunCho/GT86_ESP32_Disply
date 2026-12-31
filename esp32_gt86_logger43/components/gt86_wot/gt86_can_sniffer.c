@@ -81,6 +81,7 @@ static volatile uint32_t s_dropped_frames = 0;
 
 /* Worker-owned state (protected by s_status_mutex when read from other tasks) */
 static SemaphoreHandle_t s_status_mutex   = NULL;
+static SemaphoreHandle_t s_worker_mutex   = NULL;
 static TaskHandle_t      s_worker_task    = NULL;
 static char             *s_io_buf         = NULL;
 static size_t            s_io_len         = 0;
@@ -293,7 +294,7 @@ static bool drain_ring_buffer(uint32_t max_frames)
 static bool ensure_sd_canlog_dir(void)
 {
     if (!gt86_storage_is_sd()) {
-        (void)gt86_storage_remount_sd();
+        (void)gt86_storage_remount_sd_force();
     }
     if (!gt86_storage_is_sd()) {
         __atomic_store_n(&s_sd_ready, false, __ATOMIC_RELEASE);
@@ -316,8 +317,9 @@ static void build_next_filename(uint8_t fmt, char *out_base, size_t out_sz)
     const char *ext = (fmt == GT86_SNIFFER_FMT_CANDUMP) ? "log" : "csv";
     if (gt86_wot_is_time_synced()) {
         time_t now = time(NULL);
+        time_t local_now = now + (time_t)gt86_wot_get_tz_offset_min() * 60;
         struct tm tm_now;
-        localtime_r(&now, &tm_now);
+        gmtime_r(&local_now, &tm_now);
         snprintf(out_base, out_sz, "can_%04d%02d%02d_%02d%02d%02d.%s",
                  tm_now.tm_year + 1900, tm_now.tm_mon + 1, tm_now.tm_mday,
                  tm_now.tm_hour, tm_now.tm_min, tm_now.tm_sec, ext);
@@ -457,7 +459,14 @@ static void restore_normal_subsystems(void)
 
 static void do_enter_sniffer(void)
 {
+    if (!gt86_wot_mode_lock(2000)) {
+        ESP_LOGW(TAG, "Cannot enter CAN Sniffer: mode arbitration lock timeout");
+        set_status_msg("MODE BUSY - TRY AGAIN");
+        return;
+    }
+
     if (__atomic_load_n(&s_active, __ATOMIC_ACQUIRE)) {
+        gt86_wot_mode_unlock();
         return;
     }
 
@@ -468,6 +477,7 @@ static void do_enter_sniffer(void)
     if (gt86_usb_msc_is_active()) {
         ESP_LOGW(TAG, "Cannot enter CAN Sniffer while USB Disk Mode is active");
         __atomic_store_n(&s_busy, false, __ATOMIC_RELEASE);
+        gt86_wot_mode_unlock();
         set_status_msg("USB DISK ACTIVE - EXIT USB FIRST");
         return;
     }
@@ -504,6 +514,7 @@ static void do_enter_sniffer(void)
         if (s_io_buf)   { heap_caps_free(s_io_buf); s_io_buf = NULL; }
         restore_normal_subsystems();
         __atomic_store_n(&s_busy, false, __ATOMIC_RELEASE);
+        gt86_wot_mode_unlock();
         set_status_msg("PSRAM ALLOC FAILED");
         return;
     }
@@ -538,11 +549,13 @@ static void do_enter_sniffer(void)
         if (s_io_buf)  { heap_caps_free(s_io_buf); s_io_buf = NULL; }
         restore_normal_subsystems();
         __atomic_store_n(&s_busy, false, __ATOMIC_RELEASE);
+        gt86_wot_mode_unlock();
         set_status_msg("TWAI LISTEN-ONLY FAILED");
         return;
     }
 
     __atomic_store_n(&s_active, true, __ATOMIC_RELEASE);
+    gt86_wot_mode_unlock();
 
     /* 5. Probe/remount MicroSD & ensure /sdcard/canlog exists */
     bool sd_ok = ensure_sd_canlog_dir();
@@ -592,8 +605,31 @@ static void do_exit_sniffer(void)
 }
 
 /* ============================================================================
- * Core 0 Background Worker Task (prio 4, stack 6144)
+ * Core 0 On-Demand Background Worker Task (prio 4, stack 6144)
+ * Created on Enter, self-deletes on Exit/failed Enter to reclaim 6 KB internal DRAM.
  * ============================================================================ */
+static bool try_self_delete_if_idle(void)
+{
+    if (__atomic_load_n(&s_active, __ATOMIC_ACQUIRE) ||
+        __atomic_load_n(&s_busy, __ATOMIC_ACQUIRE)) {
+        return false;
+    }
+    if (s_worker_mutex && xSemaphoreTake(s_worker_mutex, portMAX_DELAY) == pdTRUE) {
+        /* Check if a new Enter request arrived while we were exiting */
+        uint32_t pending = ulTaskNotifyValueClear(NULL, 0);
+        if (pending & SNIFFER_NOTIFY_ENTER) {
+            xSemaphoreGive(s_worker_mutex);
+            return false;
+        }
+        s_worker_task = NULL;
+        xSemaphoreGive(s_worker_mutex);
+        ESP_LOGI(TAG, "Sniffer worker task exited (6 KB internal DRAM reclaimed)");
+        vTaskDelete(NULL);
+        return true; /* unreachable */
+    }
+    return false;
+}
+
 static void sniffer_worker_task(void *arg)
 {
     (void)arg;
@@ -609,10 +645,17 @@ static void sniffer_worker_task(void *arg)
 
         if (bits & SNIFFER_NOTIFY_EXIT) {
             do_exit_sniffer();
-            continue;
+            if (!(bits & SNIFFER_NOTIFY_ENTER)) {
+                (void)try_self_delete_if_idle();
+                continue;
+            }
         }
         if (bits & SNIFFER_NOTIFY_ENTER) {
             do_enter_sniffer();
+            if (!__atomic_load_n(&s_active, __ATOMIC_ACQUIRE)) {
+                (void)try_self_delete_if_idle();
+                continue;
+            }
         }
         if (bits & SNIFFER_NOTIFY_STOP_LOG) {
             do_stop_log();
@@ -656,6 +699,7 @@ static void sniffer_worker_task(void *arg)
             }
         } else {
             last_fps_us = now_us;
+            (void)try_self_delete_if_idle();
         }
     }
 }
@@ -665,64 +709,82 @@ static void sniffer_worker_task(void *arg)
  * ============================================================================ */
 esp_err_t gt86_can_sniffer_init(void)
 {
-    if (s_worker_task != NULL) {
-        return ESP_OK;
-    }
     if (s_status_mutex == NULL) {
         s_status_mutex = xSemaphoreCreateMutex();
         if (!s_status_mutex) {
             return ESP_ERR_NO_MEM;
         }
     }
-    BaseType_t ok = xTaskCreatePinnedToCore(
-        sniffer_worker_task,
-        "gt86_sniffer",
-        6144,
-        NULL,
-        4,
-        &s_worker_task,
-        0 /* Core 0 */
-    );
-    if (ok != pdPASS) {
-        ESP_LOGE(TAG, "Failed to create gt86_sniffer task");
-        return ESP_ERR_NO_MEM;
+    if (s_worker_mutex == NULL) {
+        s_worker_mutex = xSemaphoreCreateMutex();
+        if (!s_worker_mutex) {
+            return ESP_ERR_NO_MEM;
+        }
     }
+    /* On-demand worker task: allocated on Enter, freed on Exit (0 B DRAM at idle) */
     return ESP_OK;
 }
 
 void gt86_can_sniffer_request_enter(void)
 {
-    if (s_worker_task) {
+    if (!s_worker_mutex) {
+        if (gt86_can_sniffer_init() != ESP_OK) {
+            return;
+        }
+    }
+    if (xSemaphoreTake(s_worker_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        if (s_worker_task == NULL) {
+            BaseType_t ok = xTaskCreatePinnedToCore(
+                sniffer_worker_task,
+                "gt86_sniffer",
+                6144,
+                NULL,
+                4,
+                &s_worker_task,
+                0 /* Core 0 */
+            );
+            if (ok != pdPASS) {
+                s_worker_task = NULL;
+                xSemaphoreGive(s_worker_mutex);
+                ESP_LOGE(TAG, "Failed to create on-demand gt86_sniffer task");
+                set_status_msg("TASK ALLOC FAILED");
+                return;
+            }
+        }
         xTaskNotify(s_worker_task, SNIFFER_NOTIFY_ENTER, eSetBits);
+        xSemaphoreGive(s_worker_mutex);
+    }
+}
+
+static void sniffer_notify_if_running(uint32_t bit)
+{
+    if (!s_worker_mutex) return;
+    if (xSemaphoreTake(s_worker_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+        if (s_worker_task != NULL) {
+            xTaskNotify(s_worker_task, bit, eSetBits);
+        }
+        xSemaphoreGive(s_worker_mutex);
     }
 }
 
 void gt86_can_sniffer_request_exit(void)
 {
-    if (s_worker_task) {
-        xTaskNotify(s_worker_task, SNIFFER_NOTIFY_EXIT, eSetBits);
-    }
+    sniffer_notify_if_running(SNIFFER_NOTIFY_EXIT);
 }
 
 void gt86_can_sniffer_request_start_log(void)
 {
-    if (s_worker_task) {
-        xTaskNotify(s_worker_task, SNIFFER_NOTIFY_START_LOG, eSetBits);
-    }
+    sniffer_notify_if_running(SNIFFER_NOTIFY_START_LOG);
 }
 
 void gt86_can_sniffer_request_stop_log(void)
 {
-    if (s_worker_task) {
-        xTaskNotify(s_worker_task, SNIFFER_NOTIFY_STOP_LOG, eSetBits);
-    }
+    sniffer_notify_if_running(SNIFFER_NOTIFY_STOP_LOG);
 }
 
 void gt86_can_sniffer_request_toggle_log(void)
 {
-    if (s_worker_task) {
-        xTaskNotify(s_worker_task, SNIFFER_NOTIFY_TOGGLE_LOG, eSetBits);
-    }
+    sniffer_notify_if_running(SNIFFER_NOTIFY_TOGGLE_LOG);
 }
 
 void gt86_can_sniffer_set_filter(uint8_t filter_mode)

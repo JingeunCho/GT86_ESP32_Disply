@@ -14,6 +14,7 @@
 #include <sys/unistd.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_vfs_fat.h"
@@ -33,7 +34,8 @@ static const char *TAG = "GT86_SD";
 #define GT86_SD_WOT_DIR     "/sdcard/wot"
 #define GT86_SPIFFS_PT      "/storage"
 
-static SemaphoreHandle_t s_sd_mutex   = NULL;
+static SemaphoreHandle_t s_sd_mutex       = NULL;
+static SemaphoreHandle_t s_mode_arb_mutex = NULL;
 static bool          s_spi_bus_ready  = false;
 static bool          s_sd_mounted     = false;
 static bool          s_spiffs_mounted = false;
@@ -42,6 +44,9 @@ static sdmmc_card_t *s_sd_card        = NULL;
 static sdmmc_card_t *s_msc_sd_card    = NULL;
 static sdspi_dev_handle_t s_msc_sd_handle = -1;
 static uint32_t      s_sd_total_mb    = 0;
+static int64_t       s_last_sd_fail_ms = 0;
+
+#define GT86_SD_REMOUNT_COOLDOWN_MS 10000LL
 
 static esp_err_t mount_sd_internal(void)
 {
@@ -89,9 +94,11 @@ static esp_err_t mount_sd_internal(void)
                  esp_err_to_name(err));
         (void)gt86_display_set_sd_cs(true);
         s_sd_card = NULL;
+        s_last_sd_fail_ms = esp_timer_get_time() / 1000LL;
         return err;
     }
 
+    s_last_sd_fail_ms = 0;
     s_sd_mounted = true;
     struct stat st = {0};
     if (stat(GT86_SD_WOT_DIR, &st) != 0) {
@@ -141,6 +148,9 @@ esp_err_t gt86_storage_init(void)
     if (!s_sd_mutex) {
         s_sd_mutex = xSemaphoreCreateMutex();
     }
+    if (!s_mode_arb_mutex) {
+        s_mode_arb_mutex = xSemaphoreCreateMutex();
+    }
     esp_err_t ret = ESP_FAIL;
     if (s_sd_mutex && xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
         ret = mount_sd_internal();
@@ -152,7 +162,7 @@ esp_err_t gt86_storage_init(void)
     return ret;
 }
 
-esp_err_t gt86_storage_remount_sd(void)
+static esp_err_t remount_sd_impl(bool force)
 {
     if (s_sd_msc_locked) {
         return ESP_ERR_INVALID_STATE;
@@ -162,14 +172,29 @@ esp_err_t gt86_storage_remount_sd(void)
     }
     esp_err_t ret = ESP_FAIL;
     if (s_sd_mutex && xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
-        if (!s_sd_msc_locked) {
-            ret = mount_sd_internal();
-        } else {
+        if (s_sd_msc_locked) {
             ret = ESP_ERR_INVALID_STATE;
+        } else if (s_sd_mounted) {
+            ret = ESP_OK;
+        } else if (!force && s_last_sd_fail_ms > 0 &&
+                   ((esp_timer_get_time() / 1000LL) - s_last_sd_fail_ms) < GT86_SD_REMOUNT_COOLDOWN_MS) {
+            ret = ESP_ERR_NOT_FOUND;
+        } else {
+            ret = mount_sd_internal();
         }
         xSemaphoreGive(s_sd_mutex);
     }
     return ret;
+}
+
+esp_err_t gt86_storage_remount_sd(void)
+{
+    return remount_sd_impl(false);
+}
+
+esp_err_t gt86_storage_remount_sd_force(void)
+{
+    return remount_sd_impl(true);
 }
 
 esp_err_t gt86_storage_acquire_sd_for_msc(sdmmc_card_t **out_card)
@@ -297,9 +322,28 @@ void gt86_storage_release_sd_from_msc(void)
     s_sd_msc_locked = false;
     (void)gt86_display_set_sd_cs(true);
 
-    /* Remount FatFs for local WOT logging & Web UI */
+    /* Remount FatFs for local WOT logging & Web UI (bypass cooldown on MSC exit) */
+    s_last_sd_fail_ms = 0;
     (void)mount_sd_internal();
     xSemaphoreGive(s_sd_mutex);
+}
+
+bool gt86_wot_mode_lock(uint32_t timeout_ms)
+{
+    if (!s_mode_arb_mutex) {
+        s_mode_arb_mutex = xSemaphoreCreateMutex();
+        if (!s_mode_arb_mutex) {
+            return false;
+        }
+    }
+    return xSemaphoreTake(s_mode_arb_mutex, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+}
+
+void gt86_wot_mode_unlock(void)
+{
+    if (s_mode_arb_mutex) {
+        xSemaphoreGive(s_mode_arb_mutex);
+    }
 }
 
 bool gt86_storage_is_ready(void)
@@ -319,11 +363,21 @@ const char *gt86_storage_dir(void)
 
 uint32_t gt86_storage_count_logs(void)
 {
-    if (!gt86_storage_is_ready()) {
+    if (!s_sd_mutex || xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(500)) != pdTRUE) {
         return 0;
     }
-    DIR *dir = opendir(gt86_storage_dir());
+    if (!s_sd_mounted && !s_spiffs_mounted) {
+        xSemaphoreGive(s_sd_mutex);
+        return 0;
+    }
+    if (s_sd_msc_locked && !s_spiffs_mounted) {
+        xSemaphoreGive(s_sd_mutex);
+        return 0;
+    }
+    const char *dir_path = (s_sd_mounted && !s_sd_msc_locked) ? GT86_SD_WOT_DIR : GT86_SPIFFS_PT;
+    DIR *dir = opendir(dir_path);
     if (!dir) {
+        xSemaphoreGive(s_sd_mutex);
         return 0;
     }
     uint32_t count = 0;
@@ -335,22 +389,27 @@ uint32_t gt86_storage_count_logs(void)
         }
     }
     closedir(dir);
+    xSemaphoreGive(s_sd_mutex);
     return count;
 }
 
 uint32_t gt86_storage_free_mb(void)
 {
-    if (s_sd_mounted) {
-        /* Avoid esp_vfs_fat_info() full FAT32 cluster scan on 16GB+ SD cards over SPI */
-        return s_sd_total_mb;
+    if (!s_sd_mutex || xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(500)) != pdTRUE) {
+        return 0;
     }
-    if (s_spiffs_mounted) {
+    uint32_t free_mb = 0;
+    if (s_sd_mounted && !s_sd_msc_locked) {
+        /* Avoid esp_vfs_fat_info() full FAT32 cluster scan on 16GB+ SD cards over SPI */
+        free_mb = s_sd_total_mb;
+    } else if (s_spiffs_mounted) {
         size_t total = 0, used = 0;
         if (esp_spiffs_info("storage", &total, &used) == ESP_OK && total >= used) {
-            return (uint32_t)((total - used) / (1024U * 1024U));
+            free_mb = (uint32_t)((total - used) / (1024U * 1024U));
         }
     }
-    return 0;
+    xSemaphoreGive(s_sd_mutex);
+    return free_mb;
 }
 
 static bool sd_is_safe_csv(const char *name)
@@ -370,11 +429,20 @@ static bool sd_is_safe_csv(const char *name)
 
 uint32_t gt86_storage_list_logs(gt86_wot_file_entry_t *out, uint32_t max_entries)
 {
-    if (!out || max_entries == 0 || !gt86_storage_is_ready()) {
+    if (!out || max_entries == 0) {
         return 0;
     }
-    DIR *dir = opendir(gt86_storage_dir());
+    if (!s_sd_mutex || xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(500)) != pdTRUE) {
+        return 0;
+    }
+    if ((!s_sd_mounted && !s_spiffs_mounted) || (s_sd_msc_locked && !s_spiffs_mounted)) {
+        xSemaphoreGive(s_sd_mutex);
+        return 0;
+    }
+    const char *dir_path = (s_sd_mounted && !s_sd_msc_locked) ? GT86_SD_WOT_DIR : GT86_SPIFFS_PT;
+    DIR *dir = opendir(dir_path);
     if (!dir) {
+        xSemaphoreGive(s_sd_mutex);
         return 0;
     }
     uint32_t count = 0;
@@ -383,12 +451,13 @@ uint32_t gt86_storage_list_logs(gt86_wot_file_entry_t *out, uint32_t max_entries
     while ((ent = readdir(dir)) != NULL && count < max_entries) {
         if (!sd_is_safe_csv(ent->d_name)) continue;
         snprintf(out[count].name, sizeof(out[count].name), "%.47s", ent->d_name);
-        snprintf(full, sizeof(full), "%.32s/%.47s", gt86_storage_dir(), ent->d_name);
+        snprintf(full, sizeof(full), "%.32s/%.47s", dir_path, ent->d_name);
         struct stat st = {0};
         out[count].size_bytes = (stat(full, &st) == 0 && st.st_size > 0) ? (uint32_t)st.st_size : 0;
         count++;
     }
     closedir(dir);
+    xSemaphoreGive(s_sd_mutex);
 
     /* Sort newest-first (lexicographical descending) */
     for (uint32_t i = 0; i + 1 < count; i++) {
@@ -405,10 +474,20 @@ uint32_t gt86_storage_list_logs(gt86_wot_file_entry_t *out, uint32_t max_entries
 
 bool gt86_storage_delete_log(const char *filename)
 {
-    if (!sd_is_safe_csv(filename) || !gt86_storage_is_ready()) {
+    if (!sd_is_safe_csv(filename)) {
         return false;
     }
+    if (!s_sd_mutex || xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(500)) != pdTRUE) {
+        return false;
+    }
+    if ((!s_sd_mounted && !s_spiffs_mounted) || (s_sd_msc_locked && !s_spiffs_mounted)) {
+        xSemaphoreGive(s_sd_mutex);
+        return false;
+    }
+    const char *dir_path = (s_sd_mounted && !s_sd_msc_locked) ? GT86_SD_WOT_DIR : GT86_SPIFFS_PT;
     char full[128];
-    snprintf(full, sizeof(full), "%.32s/%.47s", gt86_storage_dir(), filename);
-    return (unlink(full) == 0);
+    snprintf(full, sizeof(full), "%.32s/%.47s", dir_path, filename);
+    bool ok = (unlink(full) == 0);
+    xSemaphoreGive(s_sd_mutex);
+    return ok;
 }

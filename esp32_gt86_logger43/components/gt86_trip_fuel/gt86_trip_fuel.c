@@ -108,6 +108,7 @@ static struct {
 } s_ctx = {0};
 
 static volatile bool            s_demo_freeze = false;
+static volatile bool            s_trip_nvs_dirty = false;
 
 /* ============================================================================
  * Private Helper Functions
@@ -684,45 +685,46 @@ bool gt86_trip_fuel_parse_can(uint32_t can_id, const uint8_t *data, uint8_t dlc)
                     update_dte_fuel_locked(s_ctx.telemetry.fuel_remaining_l);
                 }
                 update_dte_range_locked(now_us, snapped);
-                if (!s_ctx.refuel_ref_valid) {
-                    s_ctx.refuel_ref_pct   = fuel_pct;
-                    s_ctx.refuel_ref_valid = true;
-                } else if (s_ctx.telemetry.speed_kmh < 1.5f) {
-                    bool cond_delta = (fuel_pct - s_ctx.refuel_ref_pct) >= 30.0f;
-                    bool cond_full  = (s_ctx.refuel_ref_pct <= 90.0f) && (fuel_pct >= 99.0f);
-                    if (!__atomic_load_n(&s_demo_freeze, __ATOMIC_ACQUIRE) &&
-                        s_ctx.auto_reset_mode == GT86_TRIP_AUTO_RESET_ON_REFUEL &&
-                        (cond_delta || cond_full)) {
-                        if (s_ctx.refuel_cand_since_us == 0 ||
-                            fabsf(fuel_pct - s_ctx.refuel_cand_pct) > 3.0f) {
-                            s_ctx.refuel_cand_since_us = now_us;
-                            s_ctx.refuel_cand_pct      = fuel_pct;
-                        } else if ((now_us - s_ctx.refuel_cand_since_us) >= 2000000LL) {
-                            gt86_trip_data_t *tr_a = &s_ctx.telemetry.trip[GT86_TRIP_A];
-                            tr_a->distance_km     = 0.0f;
-                            tr_a->fuel_consumed_l = 0.0f;
-                            tr_a->avg_economy_kml = 0.0f;
-                            tr_a->drive_time_s    = 0;
-                            if (s_ctx.telemetry.active_trip == GT86_TRIP_A) {
-                                s_ctx.telemetry.active_trip_dist_km = 0.0f;
-                                s_ctx.telemetry.active_trip_avg_kml  = 0.0f;
+                if (!__atomic_load_n(&s_demo_freeze, __ATOMIC_ACQUIRE)) {
+                    if (!s_ctx.refuel_ref_valid) {
+                        s_ctx.refuel_ref_pct   = fuel_pct;
+                        s_ctx.refuel_ref_valid = true;
+                    } else if (s_ctx.telemetry.speed_kmh < 1.5f) {
+                        bool cond_delta = (fuel_pct - s_ctx.refuel_ref_pct) >= 30.0f;
+                        bool cond_full  = (s_ctx.refuel_ref_pct <= 90.0f) && (fuel_pct >= 99.0f);
+                        if (s_ctx.auto_reset_mode == GT86_TRIP_AUTO_RESET_ON_REFUEL &&
+                            (cond_delta || cond_full)) {
+                            if (s_ctx.refuel_cand_since_us == 0 ||
+                                fabsf(fuel_pct - s_ctx.refuel_cand_pct) > 3.0f) {
+                                s_ctx.refuel_cand_since_us = now_us;
+                                s_ctx.refuel_cand_pct      = fuel_pct;
+                            } else if ((now_us - s_ctx.refuel_cand_since_us) >= 2000000LL) {
+                                gt86_trip_data_t *tr_a = &s_ctx.telemetry.trip[GT86_TRIP_A];
+                                tr_a->distance_km     = 0.0f;
+                                tr_a->fuel_consumed_l = 0.0f;
+                                tr_a->avg_economy_kml = 0.0f;
+                                tr_a->drive_time_s    = 0;
+                                if (s_ctx.telemetry.active_trip == GT86_TRIP_A) {
+                                    s_ctx.telemetry.active_trip_dist_km = 0.0f;
+                                    s_ctx.telemetry.active_trip_avg_kml  = 0.0f;
+                                }
+                                ESP_LOGI(TAG, "Refuel detected via 0x7C8 (%.0f%% -> %.0f%%): Trip A reset",
+                                         s_ctx.refuel_ref_pct, fuel_pct);
+                                s_ctx.refuel_ref_pct       = fuel_pct;
+                                s_ctx.refuel_cand_since_us = 0;
+                                update_dte_range_locked(now_us, true);
+                                need_nvs_save = true;
                             }
-                            ESP_LOGI(TAG, "Refuel detected via 0x7C8 (%.0f%% -> %.0f%%): Trip A reset",
-                                     s_ctx.refuel_ref_pct, fuel_pct);
-                            s_ctx.refuel_ref_pct       = fuel_pct;
+                        } else {
                             s_ctx.refuel_cand_since_us = 0;
-                            update_dte_range_locked(now_us, true);
-                            need_nvs_save = true;
+                            if (fuel_pct < s_ctx.refuel_ref_pct) {
+                                s_ctx.refuel_ref_pct = fuel_pct;
+                            }
                         }
                     } else {
                         s_ctx.refuel_cand_since_us = 0;
-                        if (fuel_pct < s_ctx.refuel_ref_pct) {
-                            s_ctx.refuel_ref_pct = fuel_pct;
-                        }
+                        s_ctx.refuel_ref_pct       = fuel_pct;
                     }
-                } else {
-                    s_ctx.refuel_cand_since_us = 0;
-                    s_ctx.refuel_ref_pct       = fuel_pct;
                 }
                 handled = true;
             }
@@ -753,45 +755,46 @@ bool gt86_trip_fuel_parse_can(uint32_t can_id, const uint8_t *data, uint8_t dlc)
                     }
                     update_dte_range_locked(now_us, snapped);
 
-                    if (!s_ctx.refuel_ref_valid) {
-                        s_ctx.refuel_ref_pct   = fuel_pct;
-                        s_ctx.refuel_ref_valid = true;
-                    } else if (s_ctx.telemetry.speed_kmh < 1.5f) {
-                        bool cond_delta = (fuel_pct - s_ctx.refuel_ref_pct) >= 30.0f;
-                        bool cond_full  = (s_ctx.refuel_ref_pct <= 90.0f) && (fuel_pct >= 99.0f);
-                        if (!__atomic_load_n(&s_demo_freeze, __ATOMIC_ACQUIRE) &&
-                            s_ctx.auto_reset_mode == GT86_TRIP_AUTO_RESET_ON_REFUEL &&
-                            (cond_delta || cond_full)) {
-                            if (s_ctx.refuel_cand_since_us == 0 ||
-                                fabsf(fuel_pct - s_ctx.refuel_cand_pct) > 3.0f) {
-                                s_ctx.refuel_cand_since_us = now_us;
-                                s_ctx.refuel_cand_pct      = fuel_pct;
-                            } else if ((now_us - s_ctx.refuel_cand_since_us) >= 2000000LL) {
-                                gt86_trip_data_t *tr_a = &s_ctx.telemetry.trip[GT86_TRIP_A];
-                                tr_a->distance_km     = 0.0f;
-                                tr_a->fuel_consumed_l = 0.0f;
-                                tr_a->avg_economy_kml = 0.0f;
-                                tr_a->drive_time_s    = 0;
-                                if (s_ctx.telemetry.active_trip == GT86_TRIP_A) {
-                                    s_ctx.telemetry.active_trip_dist_km = 0.0f;
-                                    s_ctx.telemetry.active_trip_avg_kml  = 0.0f;
+                    if (!__atomic_load_n(&s_demo_freeze, __ATOMIC_ACQUIRE)) {
+                        if (!s_ctx.refuel_ref_valid) {
+                            s_ctx.refuel_ref_pct   = fuel_pct;
+                            s_ctx.refuel_ref_valid = true;
+                        } else if (s_ctx.telemetry.speed_kmh < 1.5f) {
+                            bool cond_delta = (fuel_pct - s_ctx.refuel_ref_pct) >= 30.0f;
+                            bool cond_full  = (s_ctx.refuel_ref_pct <= 90.0f) && (fuel_pct >= 99.0f);
+                            if (s_ctx.auto_reset_mode == GT86_TRIP_AUTO_RESET_ON_REFUEL &&
+                                (cond_delta || cond_full)) {
+                                if (s_ctx.refuel_cand_since_us == 0 ||
+                                    fabsf(fuel_pct - s_ctx.refuel_cand_pct) > 3.0f) {
+                                    s_ctx.refuel_cand_since_us = now_us;
+                                    s_ctx.refuel_cand_pct      = fuel_pct;
+                                } else if ((now_us - s_ctx.refuel_cand_since_us) >= 2000000LL) {
+                                    gt86_trip_data_t *tr_a = &s_ctx.telemetry.trip[GT86_TRIP_A];
+                                    tr_a->distance_km     = 0.0f;
+                                    tr_a->fuel_consumed_l = 0.0f;
+                                    tr_a->avg_economy_kml = 0.0f;
+                                    tr_a->drive_time_s    = 0;
+                                    if (s_ctx.telemetry.active_trip == GT86_TRIP_A) {
+                                        s_ctx.telemetry.active_trip_dist_km = 0.0f;
+                                        s_ctx.telemetry.active_trip_avg_kml  = 0.0f;
+                                    }
+                                    ESP_LOGI(TAG, "Refuel detected via OBD-II (%.0f%% -> %.0f%%): Trip A reset",
+                                             s_ctx.refuel_ref_pct, fuel_pct);
+                                    s_ctx.refuel_ref_pct       = fuel_pct;
+                                    s_ctx.refuel_cand_since_us = 0;
+                                    update_dte_range_locked(now_us, true);
+                                    need_nvs_save = true;
                                 }
-                                ESP_LOGI(TAG, "Refuel detected via OBD-II (%.0f%% -> %.0f%%): Trip A reset",
-                                         s_ctx.refuel_ref_pct, fuel_pct);
-                                s_ctx.refuel_ref_pct       = fuel_pct;
+                            } else {
                                 s_ctx.refuel_cand_since_us = 0;
-                                update_dte_range_locked(now_us, true);
-                                need_nvs_save = true;
+                                if (fuel_pct < s_ctx.refuel_ref_pct) {
+                                    s_ctx.refuel_ref_pct = fuel_pct;
+                                }
                             }
                         } else {
                             s_ctx.refuel_cand_since_us = 0;
-                            if (fuel_pct < s_ctx.refuel_ref_pct) {
-                                s_ctx.refuel_ref_pct = fuel_pct;
-                            }
+                            s_ctx.refuel_ref_pct       = fuel_pct;
                         }
-                    } else {
-                        s_ctx.refuel_cand_since_us = 0;
-                        s_ctx.refuel_ref_pct       = fuel_pct;
                     }
                     handled = true;
                 } else if (pid == GT86_OBD_PID_CTRL_VOLT && dlc >= 5) {
@@ -867,7 +870,7 @@ esp_err_t gt86_trip_fuel_periodic_update(void)
     give_mutex();
 
     if (need_nvs_save) {
-        gt86_trip_fuel_save_nvs();
+        __atomic_store_n(&s_trip_nvs_dirty, true, __ATOMIC_RELEASE);
     }
 
     return ESP_OK;
@@ -894,8 +897,8 @@ esp_err_t gt86_trip_switch(uint8_t trip_idx)
 
     give_mutex();
 
-    /* Persist switch state */
-    gt86_trip_fuel_save_nvs();
+    /* Defer NVS persistence to Core 0 low-priority task (never block Core 1 LVGL) */
+    __atomic_store_n(&s_trip_nvs_dirty, true, __ATOMIC_RELEASE);
 
     ESP_LOGI(TAG, "Switched to TRIP %c (Dist: %.1f km, Avg: %.1f km/L)",
              trip_idx == GT86_TRIP_A ? 'A' : 'B',
@@ -933,8 +936,8 @@ esp_err_t gt86_trip_reset(uint8_t trip_idx)
 
     give_mutex();
 
-    /* Immediately write reset state to NVS */
-    gt86_trip_fuel_save_nvs();
+    /* Defer NVS persistence to Core 0 low-priority task (never block Core 1 LVGL) */
+    __atomic_store_n(&s_trip_nvs_dirty, true, __ATOMIC_RELEASE);
 
     ESP_LOGI(TAG, "TRIP %c reset to 0.0 km", trip_idx == GT86_TRIP_A ? 'A' : 'B');
     return ESP_OK;
@@ -966,11 +969,18 @@ esp_err_t gt86_trip_fuel_reset_live(void)
     s_ctx.telemetry.speed_kmh        = 0.0f;
     s_ctx.telemetry.rpm              = 0;
     s_ctx.telemetry.throttle_pct     = 0.0f;
+    s_ctx.telemetry.battery_volt     = 0.0f;
     s_ctx.telemetry.fuel_level_pct   = 0.0f;
     s_ctx.telemetry.fuel_remaining_l = 0.0f;
     s_ctx.telemetry.inst_fuel_kml    = 0.0f;
+    s_ctx.telemetry.inst_fuel_lph    = 0.0f;
     s_ctx.telemetry.range_km         = 0.0f;
+    s_ctx.telemetry.fuel_cut_active  = false;
+    s_ctx.telemetry.is_stationary    = true;
     s_ctx.telemetry.warn_fuel        = evaluate_fuel_warning(0.0f, &s_ctx.config);
+    s_ctx.last_integration_us        = 0;
+    s_ctx.drive_time_frac_s          = 0.0f;
+    s_ctx.meter_fuel_active          = false;
     s_ctx.filtered_inst_fuel_kml     = 0.0f;
     s_ctx.filter_initialized         = false;
     s_ctx.dte_fuel_l                 = 0.0f;
@@ -1105,6 +1115,18 @@ esp_err_t gt86_trip_fuel_save_nvs(void)
     return err;
 }
 
+void gt86_trip_fuel_flush_pending_nvs(void)
+{
+    if (!s_ctx.initialized) {
+        return;
+    }
+    if (__atomic_exchange_n(&s_trip_nvs_dirty, false, __ATOMIC_ACQ_REL)) {
+        if (gt86_trip_fuel_save_nvs() == ESP_ERR_TIMEOUT) {
+            __atomic_store_n(&s_trip_nvs_dirty, true, __ATOMIC_RELEASE);
+        }
+    }
+}
+
 esp_err_t gt86_trip_fuel_load_nvs(void)
 {
     nvs_handle_t handle;
@@ -1226,4 +1248,19 @@ gt86_trip_auto_reset_mode_t gt86_trip_get_auto_reset_mode(void)
         give_mutex();
     }
     return mode;
+}
+
+esp_err_t gt86_trip_fuel_set_fuel_thresholds(uint8_t warn_pct, uint8_t danger_pct)
+{
+    if (!s_ctx.initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!take_mutex()) {
+        return ESP_ERR_TIMEOUT;
+    }
+    s_ctx.config.fuel_caution_pct = (float)warn_pct;
+    s_ctx.config.fuel_danger_pct  = (float)danger_pct;
+    s_ctx.telemetry.warn_fuel     = evaluate_fuel_warning(s_ctx.telemetry.fuel_level_pct, &s_ctx.config);
+    give_mutex();
+    return ESP_OK;
 }

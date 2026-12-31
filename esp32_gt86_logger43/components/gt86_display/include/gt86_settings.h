@@ -383,6 +383,18 @@ void gt86_settings_get_thresholds(gt86_thresholds_cfg_t *out_cfg);
 esp_err_t gt86_settings_set_thresholds(const gt86_thresholds_cfg_t *cfg);
 
 /**
+ * @brief Coalesce and commit any dirty settings to NVS after a 300 ms debounce.
+ *        Call periodically from a low-priority Core 0 task (never from Core 1 LVGL).
+ */
+void gt86_settings_flush_pending_nvs(void);
+
+/**
+ * @brief Immediately commit any dirty settings to NVS (bypasses 300 ms debounce).
+ *        Intended for Core 0 pre-reboot flush (e.g. before esp_restart()).
+ */
+void gt86_settings_flush_pending_nvs_now(void);
+
+/**
  * @brief Register callback for headlight / night mode transitions
  * Allows UI widgets and external peripherals to sync immediately with headlight changes.
  * @param cb Callback function

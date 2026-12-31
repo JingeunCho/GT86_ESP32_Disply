@@ -713,3 +713,27 @@ void gt86_engine_get_ui_metrics(float *water_temp, float *water_peak,
 
     unlock_engine();
 }
+
+esp_err_t gt86_engine_set_thresholds(float water_caution_c, float water_danger_c,
+                                     float oil_temp_caution_c, float oil_temp_danger_c,
+                                     float oil_press_caution_bar, float oil_press_danger_bar)
+{
+    if (!s_engine_ctx.initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (!lock_engine(pdMS_TO_TICKS(ENGINE_MUTEX_TIMEOUT_MS))) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    s_engine_ctx.config.water_warn_caution_c       = water_caution_c;
+    s_engine_ctx.config.water_warn_danger_c        = water_danger_c;
+    s_engine_ctx.config.oil_temp_warn_caution_c    = oil_temp_caution_c;
+    s_engine_ctx.config.oil_temp_warn_danger_c     = oil_temp_danger_c;
+    s_engine_ctx.config.oil_press_warn_caution_bar = oil_press_caution_bar;
+    s_engine_ctx.config.oil_press_warn_danger_bar  = oil_press_danger_bar;
+
+    evaluate_warnings_locked();
+    unlock_engine();
+    return ESP_OK;
+}

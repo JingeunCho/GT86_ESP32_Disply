@@ -28,11 +28,26 @@ static gt86_can_stats_t  s_stats;
 static SemaphoreHandle_t s_telemetry_mutex = NULL;
 static SemaphoreHandle_t s_stats_mutex     = NULL;
 static SemaphoreHandle_t s_mode_mutex      = NULL;
+static SemaphoreHandle_t s_log_flush_mutex = NULL;
 static TaskHandle_t      s_rx_task_handle  = NULL;
 
 static bool              s_is_initialized  = false;
 static bool              s_is_running      = false;
 static volatile bool     s_twai_installed  = false;
+static volatile uint32_t s_tx_inflight     = 0;
+
+/* Deferred SPIFFS log staging (flushed by low-priority Core 0 task, never prio-9 CAN RX) */
+typedef struct {
+    int64_t now_ms;
+    char    summary[64];
+    uint8_t raw[4][8];
+    uint8_t dlc[4];
+} fan_probe_log_stage_t;
+
+static gt86_dtc_result_t     s_dtc_hist_stage   = {0};
+static volatile bool         s_dtc_hist_pending = false;
+static fan_probe_log_stage_t s_fan_log_stage    = {0};
+static volatile bool         s_fan_log_pending  = false;
 
 static gt86_can_rx_cb_t     s_user_rx_cb   = NULL;
 static void                *s_user_rx_ctx  = NULL;
@@ -506,8 +521,12 @@ static void dtc_scan_tick(int64_t now_ms) {
                     xSemaphoreGive(s_telemetry_mutex);
                 }
 
-                /* Append to SPIFFS history outside telemetry mutex */
-                gt86_dtc_history_append(&s_dtc_work);
+                /* Stage DTC history snapshot for Core 0 low-priority SPIFFS flush (never block prio-9 CAN RX) */
+                if (s_log_flush_mutex && xSemaphoreTake(s_log_flush_mutex, pdMS_TO_TICKS(2)) == pdTRUE) {
+                    s_dtc_hist_stage = s_dtc_work;
+                    __atomic_store_n(&s_dtc_hist_pending, true, __ATOMIC_RELEASE);
+                    xSemaphoreGive(s_log_flush_mutex);
+                }
 
                 ESP_LOGI(TAG, "DTC scan complete: %u code(s), freeze=%s",
                          (unsigned)s_dtc_work.count,
@@ -1131,7 +1150,8 @@ static uint8_t       s_fan_probe_raw[4][8];
 static uint8_t       s_fan_probe_dlc[4];
 static char          s_fan_probe_summary[64] = "";
 
-static void fan_probe_save_log(int64_t now_ms, const char *summary) {
+static void fan_probe_save_log(const fan_probe_log_stage_t *st_log) {
+    if (!st_log) return;
     struct stat st;
     const char *mode = "a";
     if (stat("/storage/fan_probe.txt", &st) == 0 && st.st_size >= 16384) {
@@ -1139,20 +1159,54 @@ static void fan_probe_save_log(int64_t now_ms, const char *summary) {
     }
     FILE *f = fopen("/storage/fan_probe.txt", mode);
     if (!f) return;
-    fprintf(f, "[%lldms] %s\n", (long long)now_ms, summary);
+    fprintf(f, "[%lldms] %s\n", (long long)st_log->now_ms, st_log->summary);
     for (int i = 0; i < 4; i++) {
-        if (s_fan_probe_dlc[i] > 0) {
+        if (st_log->dlc[i] > 0) {
             fprintf(f, "  step%d RX7E8(%u): %02X %02X %02X %02X %02X %02X %02X %02X\n",
-                    i + 1, (unsigned)s_fan_probe_dlc[i],
-                    s_fan_probe_raw[i][0], s_fan_probe_raw[i][1],
-                    s_fan_probe_raw[i][2], s_fan_probe_raw[i][3],
-                    s_fan_probe_raw[i][4], s_fan_probe_raw[i][5],
-                    s_fan_probe_raw[i][6], s_fan_probe_raw[i][7]);
+                    i + 1, (unsigned)st_log->dlc[i],
+                    st_log->raw[i][0], st_log->raw[i][1],
+                    st_log->raw[i][2], st_log->raw[i][3],
+                    st_log->raw[i][4], st_log->raw[i][5],
+                    st_log->raw[i][6], st_log->raw[i][7]);
         } else {
             fprintf(f, "  step%d RX7E8: NONE\n", i + 1);
         }
     }
     fclose(f);
+}
+
+void gt86_can_flush_pending_logs(void) {
+    if (!s_log_flush_mutex) {
+        return;
+    }
+    if (__atomic_load_n(&s_dtc_hist_pending, __ATOMIC_ACQUIRE)) {
+        gt86_dtc_result_t dtc_copy;
+        bool has_dtc = false;
+        if (xSemaphoreTake(s_log_flush_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+            if (__atomic_exchange_n(&s_dtc_hist_pending, false, __ATOMIC_ACQ_REL)) {
+                dtc_copy = s_dtc_hist_stage;
+                has_dtc = true;
+            }
+            xSemaphoreGive(s_log_flush_mutex);
+        }
+        if (has_dtc) {
+            gt86_dtc_history_append(&dtc_copy);
+        }
+    }
+    if (__atomic_load_n(&s_fan_log_pending, __ATOMIC_ACQUIRE)) {
+        fan_probe_log_stage_t fan_copy;
+        bool has_fan = false;
+        if (xSemaphoreTake(s_log_flush_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+            if (__atomic_exchange_n(&s_fan_log_pending, false, __ATOMIC_ACQ_REL)) {
+                fan_copy = s_fan_log_stage;
+                has_fan = true;
+            }
+            xSemaphoreGive(s_log_flush_mutex);
+        }
+        if (has_fan) {
+            fan_probe_save_log(&fan_copy);
+        }
+    }
 }
 
 static void fan_probe_on_rx(const uint8_t *data, uint8_t dlc) {
@@ -1242,7 +1296,14 @@ static void fan_probe_tick(int64_t now_ms) {
                 s_fan_probe_summary[sizeof(s_fan_probe_summary) - 1] = '\0';
                 xSemaphoreGive(s_telemetry_mutex);
             }
-            fan_probe_save_log(now_ms, line);
+            if (s_log_flush_mutex && xSemaphoreTake(s_log_flush_mutex, pdMS_TO_TICKS(2)) == pdTRUE) {
+                s_fan_log_stage.now_ms = now_ms;
+                snprintf(s_fan_log_stage.summary, sizeof(s_fan_log_stage.summary), "%s", line);
+                memcpy(s_fan_log_stage.raw, s_fan_probe_raw, sizeof(s_fan_log_stage.raw));
+                memcpy(s_fan_log_stage.dlc, s_fan_probe_dlc, sizeof(s_fan_log_stage.dlc));
+                __atomic_store_n(&s_fan_log_pending, true, __ATOMIC_RELEASE);
+                xSemaphoreGive(s_log_flush_mutex);
+            }
         }
     }
 }
@@ -1301,8 +1362,8 @@ static void ram_proto_on_error(int64_t now_ms, bool force_switch) {
 }
 
 __attribute__((unused))
-static void ssm_wot_std6_start(int64_t now_ms) {
-    if (now_ms < s_std6_backoff_until) return;
+static bool ssm_wot_std6_start(int64_t now_ms) {
+    if (now_ms < s_std6_backoff_until) return false;
 
     /* 20-byte ISO-TP payload: A8 00 + 6 x 3-byte standard SSM2 addresses:
      *   [0] 0x00001D MAF Voltage      (x / 50.0 V)
@@ -1330,7 +1391,9 @@ static void ssm_wot_std6_start(int64_t now_ms) {
         s_ssm_req_is_uds23 = false;
         s_ssm_state        = SSM_KNOCK_WAIT_FC;
         s_ssm_state_ms     = now_ms;
+        return true;
     }
+    return false;
 }
 
 static int64_t isotp_stmin_to_us(uint8_t stmin) {
@@ -1343,8 +1406,8 @@ static int64_t isotp_stmin_to_us(uint8_t stmin) {
     return 10000LL; /* Reserved values -> safe 10ms fallback */
 }
 
-static void ssm_knock_start(uint8_t kind, uint32_t addr24, int64_t now_ms) {
-    if (now_ms < s_ram_backoff_until) return;
+static bool ssm_knock_start(uint8_t kind, uint32_t addr24, int64_t now_ms) {
+    if (now_ms < s_ram_backoff_until) return false;
 
     if (s_ram_proto == RAM_PROTO_UDS23) {
         /* Single-frame UDS Service 0x23 ReadMemoryByAddress (ISO 14229-1):
@@ -1368,8 +1431,9 @@ static void ssm_knock_start(uint8_t kind, uint32_t addr24, int64_t now_ms) {
             s_ssm_req_is_uds23 = true;
             s_ssm_state        = SSM_KNOCK_WAIT_RESP;
             s_ssm_state_ms     = now_ms;
+            return true;
         }
-        return;
+        return false;
     }
 
     uint32_t a0 = addr24 & 0xFFFFFFU;
@@ -1410,7 +1474,9 @@ static void ssm_knock_start(uint8_t kind, uint32_t addr24, int64_t now_ms) {
         s_ssm_req_is_uds23 = false;
         s_ssm_state        = SSM_KNOCK_WAIT_FC;
         s_ssm_state_ms     = now_ms;
+        return true;
     }
+    return false;
 }
 
 static bool ssm_knock_on_rx(const uint8_t *data, uint8_t dlc) {
@@ -1781,25 +1847,35 @@ static void gt86_can_auto_door_lock_tick(int64_t now_ms) {
 
     float spd = 0.0f;
     bool hb = false;
+    bool auto_door_en = false;
+    bool do_lock = false;
+    bool do_unlock = false;
     if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
         spd = s_telemetry.speed_kmh;
         hb  = s_telemetry.handbrake_on;
+        auto_door_en = s_vctrl.auto_door_lock;
+        if (auto_door_en && s_last_hw_rx_ms > 0 && (now_ms - s_last_hw_rx_ms) <= 2000) {
+            /* 1. Speed-linked Auto Door Lock (>= 20 km/h with handbrake down) */
+            if (!s_auto_locked_once && spd >= 20.0f && !hb) {
+                s_auto_locked_once = true;
+                do_lock = true;
+            }
+            /* 2. Handbrake-Up Auto Door Unlock (stopped < 2 km/h, handbrake 0 -> 1) */
+            if (s_hb_init && !s_prev_hb && hb && spd < 2.0f) {
+                s_auto_locked_once = false;
+                do_unlock = true;
+            }
+        }
         xSemaphoreGive(s_telemetry_mutex);
     } else {
         return;
     }
 
-    if (s_vctrl.auto_door_lock && s_last_hw_rx_ms > 0 && (now_ms - s_last_hw_rx_ms) <= 2000) {
-        /* 1. Speed-linked Auto Door Lock (>= 20 km/h with handbrake down) */
-        if (!s_auto_locked_once && spd >= 20.0f && !hb) {
-            s_auto_locked_once = true;
-            gt86_can_send_door_lock(true);
-        }
-        /* 2. Handbrake-Up Auto Door Unlock (stopped < 2 km/h, handbrake 0 -> 1) */
-        if (s_hb_init && !s_prev_hb && hb && spd < 2.0f) {
-            s_auto_locked_once = false;
-            gt86_can_send_door_lock(false);
-        }
+    if (do_lock) {
+        gt86_can_send_door_lock(true);
+    }
+    if (do_unlock) {
+        gt86_can_send_door_lock(false);
     }
 
     s_prev_hb = hb;
@@ -1930,6 +2006,17 @@ static void gt86_can_rx_task(void *pvParameters) {
             }
         }
 
+        /* Evaluate External Diagnostic Tool Auto-Yield BEFORE all TX state machines (10 s holdoff) */
+        int64_t last_ext = __atomic_load_n(&s_last_ext_diag_ms, __ATOMIC_ACQUIRE);
+        bool ext_diag_active = (last_ext > 0) && ((now_ms - last_ext) < GT86_EXT_DIAG_HOLDOFF_MS);
+        if (ext_diag_active && !s_ext_diag_yielded) {
+            s_ext_diag_yielded = true;
+            ESP_LOGW(TAG, "External diagnostic tool detected on CAN bus - yielding OBD-II/UDS polling for 10 s");
+        } else if (!ext_diag_active && s_ext_diag_yielded) {
+            s_ext_diag_yielded = false;
+            ESP_LOGI(TAG, "External diagnostic tool silent for 10 s - resuming OBD-II/UDS polling");
+        }
+
         /* 2. Monitor TWAI hardware alerts & bus status at 5 Hz (every 200 ms) instead of per-frame */
         if ((now_ms - last_diag_poll_ms) >= 200) {
             last_diag_poll_ms = now_ms;
@@ -2004,29 +2091,26 @@ static void gt86_can_rx_task(void *pvParameters) {
                 xSemaphoreGive(s_stats_mutex);
             }
 
-            /* Speed-linked Auto Door Lock / Handbrake Unlock state machine (5 Hz) */
-            gt86_can_auto_door_lock_tick(now_ms);
+            /* Speed-linked Auto Door Lock / Handbrake Unlock state machine (5 Hz, yields to ext diag tool) */
+            if (!ext_diag_active) {
+                gt86_can_auto_door_lock_tick(now_ms);
+            }
         }
 
         /* 2b. Advance non-blocking multi-module ISO-TP DTC scan / clear, Fan probe & SSM knock state machines */
-        dtc_scan_tick(now_ms);
-        fan_probe_tick(now_ms);
-        ssm_knock_tick(now_ms);
+        if (!ext_diag_active) {
+            dtc_scan_tick(now_ms);
+            fan_probe_tick(now_ms);
+            ssm_knock_tick(now_ms);
+        } else if (s_ssm_state != SSM_KNOCK_IDLE) {
+            /* Abort any in-flight multi-frame SSM request so no partial frame is sent during ext diag yield */
+            s_ssm_state = SSM_KNOCK_IDLE;
+        }
 
         /* 3. Periodic OBD-II Mode 01 AFR & Subaru SSM 0xA8 Polling
          *    - Auto-yields for 10 s whenever an external diagnostic tool is detected on CAN bus
          *    - Normal mode: 20 Hz slot pacing (50 ms/slot)
          *    - WOT mode: Adaptive high-speed polling (fires next slot immediately on ECU reply or 20 ms timeout) */
-        int64_t last_ext = __atomic_load_n(&s_last_ext_diag_ms, __ATOMIC_ACQUIRE);
-        bool ext_diag_active = (last_ext > 0) && ((now_ms - last_ext) < GT86_EXT_DIAG_HOLDOFF_MS);
-        if (ext_diag_active && !s_ext_diag_yielded) {
-            s_ext_diag_yielded = true;
-            ESP_LOGW(TAG, "External diagnostic tool detected on CAN bus - yielding OBD-II/UDS polling for 10 s");
-        } else if (!ext_diag_active && s_ext_diag_yielded) {
-            s_ext_diag_yielded = false;
-            ESP_LOGI(TAG, "External diagnostic tool silent for 10 s - resuming OBD-II/UDS polling");
-        }
-
         if (!ext_diag_active && s_obd_poll_enabled && s_dtc_scan_state == DTC_SCAN_IDLE && s_fan_probe_step == 0 &&
             s_ssm_state == SSM_KNOCK_IDLE &&
             now_ms >= __atomic_load_n(&s_diag_tx_until_ms, __ATOMIC_ACQUIRE)) {
@@ -2043,28 +2127,38 @@ static void gt86_can_rx_task(void *pvParameters) {
                     s_wot_fast_idx = (uint8_t)((s_wot_fast_idx + 1U) % 8U);
 
                     if (step == 4U && gt86_can_get_vehicle_profile() == GT86_VEHICLE_GT86_ZN6) {
+                        bool sent = false;
 #if (GT86_UDS_ADDR_MAF_VOLT_24B != 0U) && (GT86_UDS_ADDR_KNOCK_CORR_24B != 0U)
                         static uint8_t s_wot_extra_toggle = 0;
                         if ((s_wot_extra_toggle++ & 1U) == 0U) {
-                            ssm_knock_start(4, GT86_UDS_ADDR_MAF_VOLT_24B, now_ms);
+                            sent = ssm_knock_start(4, GT86_UDS_ADDR_MAF_VOLT_24B, now_ms);
                         } else {
-                            ssm_knock_start(5, GT86_UDS_ADDR_KNOCK_CORR_24B, now_ms);
+                            sent = ssm_knock_start(5, GT86_UDS_ADDR_KNOCK_CORR_24B, now_ms);
                         }
 #elif (GT86_UDS_ADDR_MAF_VOLT_24B != 0U)
-                        ssm_knock_start(4, GT86_UDS_ADDR_MAF_VOLT_24B, now_ms);
+                        sent = ssm_knock_start(4, GT86_UDS_ADDR_MAF_VOLT_24B, now_ms);
 #elif (GT86_UDS_ADDR_KNOCK_CORR_24B != 0U)
-                        ssm_knock_start(5, GT86_UDS_ADDR_KNOCK_CORR_24B, now_ms);
+                        sent = ssm_knock_start(5, GT86_UDS_ADDR_KNOCK_CORR_24B, now_ms);
 #else
-                        ssm_wot_std6_start(now_ms);
+                        sent = ssm_wot_std6_start(now_ms);
 #endif
+                        if (!sent) {
+                            __atomic_store_n(&s_wot_resp_rx, true, __ATOMIC_RELEASE);
+                        }
                     } else if (step == 5U && gt86_can_get_vehicle_profile() == GT86_VEHICLE_GT86_ZN6) {
-                        ssm_knock_start(0, GT86_SSM_ADDR_FLKC_24B, now_ms);
+                        if (!ssm_knock_start(0, GT86_SSM_ADDR_FLKC_24B, now_ms)) {
+                            __atomic_store_n(&s_wot_resp_rx, true, __ATOMIC_RELEASE);
+                        }
                     } else if (step == 6U && gt86_can_get_vehicle_profile() == GT86_VEHICLE_GT86_ZN6) {
-                        ssm_knock_start(1, GT86_SSM_ADDR_FBKC_24B, now_ms);
+                        if (!ssm_knock_start(1, GT86_SSM_ADDR_FBKC_24B, now_ms)) {
+                            __atomic_store_n(&s_wot_resp_rx, true, __ATOMIC_RELEASE);
+                        }
                     } else if (step == 7U && s_wot_slow_idx == 3U &&
                                gt86_can_get_vehicle_profile() == GT86_VEHICLE_GT86_ZN6) {
                         s_wot_slow_idx = 0;
-                        ssm_knock_start(2, GT86_SSM_ADDR_IAM_24B, now_ms);
+                        if (!ssm_knock_start(2, GT86_SSM_ADDR_IAM_24B, now_ms)) {
+                            __atomic_store_n(&s_wot_resp_rx, true, __ATOMIC_RELEASE);
+                        }
                     } else {
                         uint8_t pid = GT86_OBD_PID_MAF_RATE;
                         if (step == 0U) {
@@ -2147,22 +2241,30 @@ static void gt86_can_rx_task(void *pvParameters) {
                 }
             }
 
-            if (s_last_obd_resp_ms > 0 && (now_ms - s_last_obd_resp_ms) > 2000) {
-                s_last_obd_resp_ms = 0;
-                gt86_can_clear_obd_telemetry();
-            }
-
             /* Keep ECU Active Test (Radiator Fan 100%) alive with Tester Present (0x3E) every 1.5s */
             static int64_t last_fan_tp_ms = 0;
-            if (s_vctrl.fan_100_on && s_last_hw_rx_ms > 0 && (now_ms - last_fan_tp_ms) >= 1500) {
-                last_fan_tp_ms = now_ms;
-                twai_message_t tp_msg = {
-                    .identifier       = GT86_CAN_ID_OBD_REQ,
-                    .data_length_code = 8,
-                    .data             = { 0x02, 0x3E, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55 },
-                };
-                gt86_can_transmit(&tp_msg, 0);
+            if (s_last_hw_rx_ms > 0 && (now_ms - last_fan_tp_ms) >= 1500) {
+                bool fan_100 = false;
+                if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
+                    fan_100 = s_vctrl.fan_100_on;
+                    xSemaphoreGive(s_telemetry_mutex);
+                }
+                if (fan_100) {
+                    last_fan_tp_ms = now_ms;
+                    twai_message_t tp_msg = {
+                        .identifier       = GT86_CAN_ID_OBD_REQ,
+                        .data_length_code = 8,
+                        .data             = { 0x02, 0x3E, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55 },
+                    };
+                    gt86_can_transmit(&tp_msg, 0);
+                }
             }
+        }
+
+        /* Clear stale OBD-II telemetry after 2000 ms even when external diag tool yields our polling */
+        if (s_obd_poll_enabled && s_last_obd_resp_ms > 0 && (now_ms - s_last_obd_resp_ms) > 2000) {
+            s_last_obd_resp_ms = 0;
+            gt86_can_clear_obd_telemetry();
         }
     }
 
@@ -2231,6 +2333,14 @@ esp_err_t gt86_can_init(const gt86_can_config_t *config) {
         s_mode_mutex = xSemaphoreCreateMutex();
         if (s_mode_mutex == NULL) {
             ESP_LOGE(TAG, "Failed to create mode mutex");
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    if (s_log_flush_mutex == NULL) {
+        s_log_flush_mutex = xSemaphoreCreateMutex();
+        if (s_log_flush_mutex == NULL) {
+            ESP_LOGE(TAG, "Failed to create log flush mutex");
             return ESP_ERR_NO_MEM;
         }
     }
@@ -2351,9 +2461,16 @@ esp_err_t gt86_can_deinit(void) {
     }
 
     if (s_is_initialized) {
-        if (s_twai_installed) {
+        if (__atomic_load_n(&s_twai_installed, __ATOMIC_SEQ_CST)) {
+            __atomic_store_n(&s_twai_installed, false, __ATOMIC_SEQ_CST);
+            int64_t drain_start_ms = esp_timer_get_time() / 1000LL;
+            while (__atomic_load_n(&s_tx_inflight, __ATOMIC_SEQ_CST) != 0U) {
+                if ((esp_timer_get_time() / 1000LL) - drain_start_ms >= 100LL) {
+                    break;
+                }
+                vTaskDelay(1);
+            }
             twai_driver_uninstall();
-            s_twai_installed = false;
         }
         s_is_initialized = false;
     }
@@ -2373,6 +2490,11 @@ esp_err_t gt86_can_deinit(void) {
         s_mode_mutex = NULL;
     }
 
+    if (s_log_flush_mutex != NULL) {
+        vSemaphoreDelete(s_log_flush_mutex);
+        s_log_flush_mutex = NULL;
+    }
+
     __atomic_store_n(&s_listen_only, false, __ATOMIC_RELEASE);
     __atomic_store_n(&s_rx_pause_req, false, __ATOMIC_RELEASE);
     __atomic_store_n(&s_rx_paused_ack, false, __ATOMIC_RELEASE);
@@ -2382,16 +2504,23 @@ esp_err_t gt86_can_deinit(void) {
 }
 
 esp_err_t gt86_can_transmit(const twai_message_t *msg, TickType_t wait_ticks) {
-    if (!s_is_initialized || !s_is_running ||
-        !__atomic_load_n(&s_twai_installed, __ATOMIC_ACQUIRE) ||
-        __atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
-        return ESP_ERR_INVALID_STATE;
-    }
     if (msg == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
 
+    /* Dekker pair with gt86_can_set_listen_only()/gt86_can_deinit() using SEQ_CST:
+     * increment s_tx_inflight BEFORE checking s_twai_installed so uninstall cannot race */
+    __atomic_fetch_add(&s_tx_inflight, 1U, __ATOMIC_SEQ_CST);
+    if (!s_is_initialized || !s_is_running ||
+        !__atomic_load_n(&s_twai_installed, __ATOMIC_SEQ_CST) ||
+        __atomic_load_n(&s_listen_only, __ATOMIC_ACQUIRE)) {
+        __atomic_fetch_sub(&s_tx_inflight, 1U, __ATOMIC_RELEASE);
+        return ESP_ERR_INVALID_STATE;
+    }
+
     esp_err_t err = twai_transmit(msg, wait_ticks);
+    __atomic_fetch_sub(&s_tx_inflight, 1U, __ATOMIC_RELEASE);
+
     if (err == ESP_OK) {
         if (s_stats_mutex && xSemaphoreTake(s_stats_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
             s_stats.tx_count++;
@@ -2588,6 +2717,26 @@ void gt86_can_reset_live_telemetry(void) {
         s_telemetry.maf_volt_valid     = false;
         s_telemetry.knock_corr_deg     = 0.0f;
         s_telemetry.knock_corr_valid   = false;
+        s_telemetry.wheels.fl_kmh         = 0.0f;
+        s_telemetry.wheels.fr_kmh         = 0.0f;
+        s_telemetry.wheels.rl_kmh         = 0.0f;
+        s_telemetry.wheels.rr_kmh         = 0.0f;
+        s_telemetry.wheels.slip_ratio_pct = 0.0f;
+        s_telemetry.abs_active            = false;
+        s_telemetry.trc_active            = false;
+        s_telemetry.vdc_active            = false;
+        s_telemetry.battery_volt          = 0.0f;
+        s_telemetry.engine_load           = 0.0f;
+        s_telemetry.engine_load_pct       = 0.0f;
+        s_telemetry.engine_load_valid     = false;
+        s_telemetry.ign_adv_deg           = 0.0f;
+        s_telemetry.stft_pct              = 0.0f;
+        s_telemetry.ltft_pct              = 0.0f;
+        s_telemetry.gear                  = 0;
+        s_telemetry.vvt_int_r_deg         = 0.0f;
+        s_telemetry.vvt_int_l_deg         = 0.0f;
+        s_telemetry.vvt_exh_r_deg         = 0.0f;
+        s_telemetry.vvt_exh_l_deg         = 0.0f;
         evaluate_warnings_internal(&s_telemetry, &s_config.thresholds);
         xSemaphoreGive(s_telemetry_mutex);
     }
@@ -2636,21 +2785,31 @@ esp_err_t gt86_can_set_vehicle_ctrl(const gt86_vehicle_ctrl_t *ctrl) {
     }
 
     float cur_speed = 0.0f;
-    if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-        cur_speed = s_telemetry.speed_kmh;
-        xSemaphoreGive(s_telemetry_mutex);
-    }
-
-    gt86_vehicle_ctrl_t prev = s_vctrl;
+    gt86_vehicle_ctrl_t prev = {0};
     gt86_vehicle_ctrl_t next = *ctrl;
 
-    /* Safety Interlock: Pedal Dance & ABS Disable only permitted at full stop (< 1.5 km/h) */
-    if (cur_speed >= 1.5f) {
-        next.pedal_dance = prev.pedal_dance;
-        next.abs_disable = prev.abs_disable;
+    if (s_telemetry_mutex && xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        cur_speed = s_telemetry.speed_kmh;
+        prev = s_vctrl;
+        /* Safety Interlock: Pedal Dance & ABS Disable only permitted at full stop (< 1.5 km/h) */
+        if (cur_speed >= 1.5f) {
+            next.pedal_dance = prev.pedal_dance;
+            next.abs_disable = prev.abs_disable;
+        }
+        s_vctrl = next;
+        if (next.auto_door_lock != prev.auto_door_lock) {
+            s_auto_locked_once = false;
+        }
+        xSemaphoreGive(s_telemetry_mutex);
+    } else if (!s_telemetry_mutex) {
+        prev = s_vctrl;
+        s_vctrl = next;
+        if (next.auto_door_lock != prev.auto_door_lock) {
+            s_auto_locked_once = false;
+        }
+    } else {
+        return ESP_ERR_TIMEOUT;
     }
-
-    s_vctrl = next;
 
     /* 1. Pedal Dance (ABS/VSC 0x7B0 Diagnostic Routine) */
     if (next.pedal_dance != prev.pedal_dance) {
@@ -2695,9 +2854,8 @@ esp_err_t gt86_can_set_vehicle_ctrl(const gt86_vehicle_ctrl_t *ctrl) {
         ESP_LOGW(TAG, "Vehicle Ctrl: ABS Disable -> %s", next.abs_disable ? "ON" : "OFF");
     }
 
-    /* 3b. Speed-Linked Auto Door Lock / Handbrake Unlock */
+    /* 3b. Speed-Linked Auto Door Lock / Handbrake Unlock (s_auto_locked_once reset under mutex above) */
     if (next.auto_door_lock != prev.auto_door_lock) {
-        s_auto_locked_once = false;
         ESP_LOGI(TAG, "Vehicle Ctrl: Auto Door Lock/Unlock -> %s", next.auto_door_lock ? "ON" : "OFF");
     }
 
@@ -2726,7 +2884,15 @@ esp_err_t gt86_can_set_vehicle_ctrl(const gt86_vehicle_ctrl_t *ctrl) {
 
 esp_err_t gt86_can_get_vehicle_ctrl(gt86_vehicle_ctrl_t *out_ctrl) {
     if (!out_ctrl) return ESP_ERR_INVALID_ARG;
-    *out_ctrl = s_vctrl;
+    if (s_telemetry_mutex) {
+        if (xSemaphoreTake(s_telemetry_mutex, pdMS_TO_TICKS(10)) != pdTRUE) {
+            return ESP_ERR_TIMEOUT;
+        }
+        *out_ctrl = s_vctrl;
+        xSemaphoreGive(s_telemetry_mutex);
+    } else {
+        *out_ctrl = s_vctrl;
+    }
     return ESP_OK;
 }
 
@@ -2836,10 +3002,19 @@ esp_err_t gt86_can_set_listen_only(bool enable) {
         }
     }
 
-    /* 2. Block any concurrent TX while reinstalling TWAI driver */
-    __atomic_store_n(&s_twai_installed, false, __ATOMIC_RELEASE);
+    /* 2. Block any concurrent TX while reinstalling TWAI driver and drain in-flight calls (Dekker SEQ_CST) */
+    __atomic_store_n(&s_twai_installed, false, __ATOMIC_SEQ_CST);
     if (enable) {
         __atomic_store_n(&s_listen_only, true, __ATOMIC_RELEASE);
+    }
+    int64_t tx_drain_start_ms = esp_timer_get_time() / 1000LL;
+    while (__atomic_load_n(&s_tx_inflight, __ATOMIC_SEQ_CST) != 0U) {
+        if ((esp_timer_get_time() / 1000LL) - tx_drain_start_ms >= 100LL) {
+            ESP_LOGW(TAG, "Timed out waiting for %lu in-flight TX before TWAI mode switch",
+                     (unsigned long)__atomic_load_n(&s_tx_inflight, __ATOMIC_SEQ_CST));
+            break;
+        }
+        vTaskDelay(1);
     }
 
     /* 3. Stop and uninstall current TWAI driver */

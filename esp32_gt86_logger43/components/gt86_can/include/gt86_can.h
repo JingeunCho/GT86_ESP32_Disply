@@ -330,6 +330,7 @@ esp_err_t gt86_can_request_dtc_read(void);
 esp_err_t gt86_can_request_dtc_clear(void);
 esp_err_t gt86_can_get_dtc_result(gt86_dtc_result_t *out_res);
 void gt86_can_get_fan_probe_status(char *out_buf, size_t out_len);
+void gt86_can_flush_pending_logs(void);
 void gt86_can_set_dump_mode(uint8_t mode);
 esp_err_t gt86_can_diag_tx(const uint8_t *data, uint8_t len);
 

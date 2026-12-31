@@ -289,6 +289,13 @@ void gt86_engine_get_ui_metrics(float *water_temp, float *water_peak,
                                 float *oil_temp, float *oil_peak,
                                 float *oil_press, float *oil_min);
 
+/**
+ * @brief Update warning thresholds at runtime (thread-safe) and re-evaluate warnings.
+ */
+esp_err_t gt86_engine_set_thresholds(float water_caution_c, float water_danger_c,
+                                     float oil_temp_caution_c, float oil_temp_danger_c,
+                                     float oil_press_caution_bar, float oil_press_danger_bar);
+
 #ifdef __cplusplus
 }
 #endif

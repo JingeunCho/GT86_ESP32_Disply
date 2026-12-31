@@ -41,7 +41,8 @@ static const char *TAG = "GT86_WIFI";
 #define WIFI_NVS_KEY_SSID   "sta_ssid"
 #define WIFI_NVS_KEY_PASS   "sta_pass"
 
-static SemaphoreHandle_t          s_wifi_mutex    = NULL;
+static SemaphoreHandle_t          s_wifi_mutex           = NULL;
+static SemaphoreHandle_t          s_wifi_lifecycle_mutex = NULL;
 static bool                       s_netif_inited  = false;
 static bool                       s_wifi_inited   = false;
 static esp_netif_t               *s_ap_netif      = NULL;
@@ -78,17 +79,27 @@ static void json_escape_str(const char *src, char *dst, size_t dst_sz)
     dst[o] = '\0';
 }
 
-static void load_sta_creds(void)
+static void load_sta_creds(char *ssid_out, size_t ssid_sz, char *pass_out, size_t pass_sz)
 {
-    s_sta_ssid[0] = '\0';
-    s_sta_pass[0] = '\0';
+    if (ssid_out && ssid_sz > 0) ssid_out[0] = '\0';
+    if (pass_out && pass_sz > 0) pass_out[0] = '\0';
     nvs_handle_t h;
     if (nvs_open(WIFI_NVS_NS, NVS_READONLY, &h) == ESP_OK) {
-        size_t sl = sizeof(s_sta_ssid);
-        size_t pl = sizeof(s_sta_pass);
-        (void)nvs_get_str(h, WIFI_NVS_KEY_SSID, s_sta_ssid, &sl);
-        (void)nvs_get_str(h, WIFI_NVS_KEY_PASS, s_sta_pass, &pl);
+        size_t sl = ssid_sz;
+        size_t pl = pass_sz;
+        if (ssid_out && ssid_sz > 0) (void)nvs_get_str(h, WIFI_NVS_KEY_SSID, ssid_out, &sl);
+        if (pass_out && pass_sz > 0) (void)nvs_get_str(h, WIFI_NVS_KEY_PASS, pass_out, &pl);
         nvs_close(h);
+    }
+}
+
+void gt86_wifi_web_init(void)
+{
+    if (!s_wifi_mutex) {
+        s_wifi_mutex = xSemaphoreCreateMutex();
+    }
+    if (!s_wifi_lifecycle_mutex) {
+        s_wifi_lifecycle_mutex = xSemaphoreCreateMutex();
     }
 }
 
@@ -561,21 +572,29 @@ static esp_err_t handle_api_wifi(httpd_req_t *req)
 
 esp_err_t gt86_wifi_web_start(void)
 {
-    if (!s_wifi_mutex) {
-        s_wifi_mutex = xSemaphoreCreateMutex();
-        if (!s_wifi_mutex) return ESP_ERR_NO_MEM;
+    gt86_wifi_web_init();
+    if (!s_wifi_mutex || !s_wifi_lifecycle_mutex) {
+        return ESP_ERR_NO_MEM;
     }
 
+    if (xSemaphoreTake(s_wifi_lifecycle_mutex, portMAX_DELAY) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    if (__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
+        xSemaphoreGive(s_wifi_lifecycle_mutex);
+        return ESP_OK;
+    }
+
+    /* Read STA credentials from NVS outside s_wifi_mutex (inside s_wifi_lifecycle_mutex)
+     * so 50 Hz gt86_wifi_web_get_ip() readers never block on NVS flash I/O */
     char ssid_local[33] = {0};
     char pass_local[65] = {0};
+    load_sta_creds(ssid_local, sizeof(ssid_local), pass_local, sizeof(pass_local));
+
     if (xSemaphoreTake(s_wifi_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        if (s_running) {
-            xSemaphoreGive(s_wifi_mutex);
-            return ESP_OK;
-        }
-        load_sta_creds();
-        memcpy(ssid_local, s_sta_ssid, sizeof(ssid_local));
-        memcpy(pass_local, s_sta_pass, sizeof(pass_local));
+        memcpy(s_sta_ssid, ssid_local, sizeof(s_sta_ssid));
+        memcpy(s_sta_pass, pass_local, sizeof(s_sta_pass));
         s_sta_connected = false;
         s_sta_ip[0] = '\0';
         s_last_err[0] = '\0';
@@ -585,9 +604,15 @@ esp_err_t gt86_wifi_web_start(void)
 
     if (!s_netif_inited) {
         esp_err_t err = esp_netif_init();
-        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+            xSemaphoreGive(s_wifi_lifecycle_mutex);
+            return err;
+        }
         err = esp_event_loop_create_default();
-        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+            xSemaphoreGive(s_wifi_lifecycle_mutex);
+            return err;
+        }
         esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_AP_STACONNECTED,
                                             &wifi_event_handler, NULL, &s_ap_conn_inst);
         esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_AP_STADISCONNECTED,
@@ -622,6 +647,7 @@ esp_err_t gt86_wifi_web_start(void)
                 snprintf(s_last_err, sizeof(s_last_err), "Wi-Fi ERR: %.24s", esp_err_to_name(err));
                 xSemaphoreGive(s_wifi_mutex);
             }
+            xSemaphoreGive(s_wifi_lifecycle_mutex);
             return err;
         }
         s_wifi_inited = true;
@@ -665,6 +691,7 @@ esp_err_t gt86_wifi_web_start(void)
             xSemaphoreGive(s_wifi_mutex);
         }
         wifi_teardown_driver_and_netifs(false);
+        xSemaphoreGive(s_wifi_lifecycle_mutex);
         return err;
     }
 
@@ -686,6 +713,7 @@ esp_err_t gt86_wifi_web_start(void)
             xSemaphoreGive(s_wifi_mutex);
         }
         wifi_teardown_driver_and_netifs(true);
+        xSemaphoreGive(s_wifi_lifecycle_mutex);
         return err;
     }
 
@@ -704,19 +732,24 @@ esp_err_t gt86_wifi_web_start(void)
 
     ESP_LOGI(TAG, "Wi-Fi Web UI started: AP=%s (192.168.4.1)%s%s",
              GT86_WIFI_SSID, has_sta ? " + STA=" : "", has_sta ? ssid_local : "");
+    xSemaphoreGive(s_wifi_lifecycle_mutex);
     return ESP_OK;
 }
 
 void gt86_wifi_web_stop(void)
 {
-    if (!s_wifi_mutex) return;
+    if (!s_wifi_mutex || !s_wifi_lifecycle_mutex) return;
+    if (xSemaphoreTake(s_wifi_lifecycle_mutex, portMAX_DELAY) != pdTRUE) {
+        return;
+    }
+    if (!__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
+        xSemaphoreGive(s_wifi_lifecycle_mutex);
+        return;
+    }
+    /* Clear running state unconditionally so teardown proceeds even if s_wifi_mutex times out */
+    __atomic_store_n(&s_running, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_ap_sta_count, 0, __ATOMIC_RELEASE);
     if (xSemaphoreTake(s_wifi_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        if (!__atomic_load_n(&s_running, __ATOMIC_ACQUIRE)) {
-            xSemaphoreGive(s_wifi_mutex);
-            return;
-        }
-        __atomic_store_n(&s_running, false, __ATOMIC_RELEASE);
-        __atomic_store_n(&s_ap_sta_count, 0, __ATOMIC_RELEASE);
         s_sta_connected = false;
         s_sta_ip[0] = '\0';
         xSemaphoreGive(s_wifi_mutex);
@@ -739,6 +772,7 @@ void gt86_wifi_web_stop(void)
         esp_netif_destroy_default_wifi(s_sta_netif);
         s_sta_netif = NULL;
     }
+    xSemaphoreGive(s_wifi_lifecycle_mutex);
     ESP_LOGI(TAG, "Wi-Fi Web UI stopped & deinitialized (DRAM reclaimed, radio OFF)");
 }
 
