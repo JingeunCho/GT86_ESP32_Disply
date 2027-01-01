@@ -28,6 +28,7 @@ typedef struct {
 
 esp_err_t   gt86_storage_init(void);
 esp_err_t   gt86_storage_remount_sd(void);
+esp_err_t   gt86_storage_remount_sd_force(void);
 bool        gt86_storage_is_ready(void);
 bool        gt86_storage_is_sd(void);
 const char *gt86_storage_dir(void);          /* "/sdcard/wot" or "/storage" */
@@ -37,6 +38,13 @@ uint32_t    gt86_storage_list_logs(gt86_wot_file_entry_t *out, uint32_t max_entr
 bool        gt86_storage_delete_log(const char *filename);
 esp_err_t   gt86_storage_acquire_sd_for_msc(sdmmc_card_t **out_card);
 void        gt86_storage_release_sd_from_msc(void);
+
+/**
+ * @brief Shared mode-arbitration mutex serializing mutually exclusive SD/USB/CAN modes
+ *        (USB Mass Storage Disk Mode vs Passive CAN Sniffer entry).
+ */
+bool        gt86_wot_mode_lock(uint32_t timeout_ms);
+void        gt86_wot_mode_unlock(void);
 
 /* ============================================================================
  * 2. WOT (Virtual Dyno) High-Speed CSV Logger (PSRAM Buffered, 20-25 Hz)
@@ -95,6 +103,7 @@ void gt86_wot_request_list_refresh(void);
 void gt86_wot_request_log_delete(const char *filename);
 void gt86_wot_request_usb_msc_toggle(void);
 void gt86_wot_request_usb_msc_stop(void);
+void gt86_wot_request_reboot(void);
 
 /**
  * @brief Feed live telemetry snapshot into WOT logger (called at 20-25 Hz when armed)
@@ -111,11 +120,13 @@ void gt86_wot_get_status(gt86_wot_status_t *out);
  */
 bool gt86_wot_is_time_synced(void);
 void gt86_wot_set_time_synced(int64_t unix_epoch_sec, int tz_offset_min);
+int  gt86_wot_get_tz_offset_min(void);
 
 /* ============================================================================
  * 3. On-Demand Wi-Fi SoftAP + HTTP Web UI (SSID: GT86_LOGGER, 192.168.4.1)
  * ============================================================================ */
 
+void      gt86_wifi_web_init(void);
 esp_err_t gt86_wifi_web_start(void);
 void      gt86_wifi_web_stop(void);
 bool      gt86_wifi_web_is_running(void);

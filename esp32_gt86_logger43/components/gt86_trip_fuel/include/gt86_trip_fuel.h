@@ -232,6 +232,12 @@ esp_err_t gt86_trip_fuel_set_fuel_level(float fuel_pct);
 esp_err_t gt86_trip_fuel_save_nvs(void);
 
 /**
+ * @brief Flush any deferred trip NVS save (set by Core 1 UI actions or periodic autosave).
+ *        Call periodically from a low-priority Core 0 task.
+ */
+void gt86_trip_fuel_flush_pending_nvs(void);
+
+/**
  * @brief Restore accumulated trip meters from NVS flash storage.
  * @return ESP_OK on success.
  */
@@ -265,6 +271,14 @@ typedef enum {
 
 void gt86_trip_set_auto_reset_mode(gt86_trip_auto_reset_mode_t mode);
 gt86_trip_auto_reset_mode_t gt86_trip_get_auto_reset_mode(void);
+
+/**
+ * @brief Update fuel level warning thresholds at runtime (thread-safe).
+ * @param warn_pct Caution threshold (%)
+ * @param danger_pct Danger threshold (%)
+ * @return ESP_OK on success
+ */
+esp_err_t gt86_trip_fuel_set_fuel_thresholds(uint8_t warn_pct, uint8_t danger_pct);
 
 #ifdef __cplusplus
 }

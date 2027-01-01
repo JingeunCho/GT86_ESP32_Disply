@@ -112,6 +112,25 @@ static void on_can_frame_received(const twai_message_t *msg, const gt86_telemetr
     }
 }
 
+uint8_t gt86_elm327_get_stored_dtcs(char out_codes[][6], uint8_t max_codes)
+{
+    if (!out_codes || max_codes == 0U) {
+        return 0;
+    }
+    gt86_dtc_result_t dtc;
+    if (gt86_can_get_dtc_result(&dtc) != ESP_OK || !dtc.valid || dtc.cleared || dtc.count == 0U) {
+        return 0;
+    }
+    uint8_t n = dtc.count;
+    if (n > max_codes) n = max_codes;
+    if (n > GT86_DTC_MAX_CODES) n = GT86_DTC_MAX_CODES;
+    for (uint8_t i = 0; i < n; i++) {
+        memcpy(out_codes[i], dtc.codes[i], 6);
+        out_codes[i][5] = '\0';
+    }
+    return n;
+}
+
 /**
  * @brief Main Telemetry Ingestion and UI Dispatch Task (Core 0)
  */
@@ -199,7 +218,12 @@ static void gt86_telemetry_task(void *arg)
             hub_state.rpm            = tf.rpm;
             hub_state.throttle_pct   = tf.throttle_pct;
             hub_state.battery_volt   = tf.battery_volt;
-            hub_state.fuel_level_pct = (uint8_t)tf.fuel_level_pct;
+            {
+                float fp = tf.fuel_level_pct;
+                if (fp < 0.0f) fp = 0.0f;
+                if (fp > 100.0f) fp = 100.0f;
+                hub_state.fuel_level_pct = (uint8_t)(fp + 0.5f);
+            }
             hub_state.trip_a_dist    = tf.trip[GT86_TRIP_A].distance_km;
             hub_state.trip_b_dist    = tf.trip[GT86_TRIP_B].distance_km;
             hub_state.trip_dist      = tf.active_trip_dist_km;
@@ -370,13 +394,14 @@ static void gt86_telemetry_task(void *arg)
                     ESP_LOGI(TAG, "MCU_TEMP: %.1f C", mcu_temp_c);
                     gt86_display_set_mcu_temp(mcu_temp_c);
                 }
-                ESP_LOGI(TAG, "RES_MON: dram_free=%lu dram_min=%lu psram_free=%lu mcu=%.1fC wot_st=%u wifi=%d",
+                ESP_LOGI(TAG, "RES_MON: dram_free=%lu dram_min=%lu psram_free=%lu mcu=%.1fC wot_st=%u wifi=%d telem_stk=%u",
                          (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                          (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                          (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
                          mcu_temp_c,
                          (unsigned)hub_state.wot_state,
-                         hub_state.wot_wifi_active ? 1 : 0);
+                         hub_state.wot_wifi_active ? 1 : 0,
+                         (unsigned)uxTaskGetStackHighWaterMark(NULL));
                 last_tsens_us = now_us;
             }
             /* 8. Periodic Live CAN Diagnostic Readout & DTC Result Sync (every 1s) */
@@ -744,6 +769,11 @@ void gt86_app_on_sniffer_filter_changed(uint8_t mode)
 void gt86_app_on_sniffer_format_changed(uint8_t mode)
 {
     gt86_can_sniffer_set_format(mode);
+}
+
+void gt86_app_request_reboot(void)
+{
+    gt86_wot_request_reboot();
 }
 
 void app_main(void)

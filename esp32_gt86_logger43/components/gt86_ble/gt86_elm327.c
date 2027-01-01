@@ -40,6 +40,40 @@
 static portMUX_TYPE s_snap_mux = portMUX_INITIALIZER_UNLOCKED;
 static gt86_elm327_snapshot_t s_snap;
 
+__attribute__((weak)) uint8_t gt86_elm327_get_stored_dtcs(char out_codes[][6], uint8_t max_codes)
+{
+    (void)out_codes;
+    (void)max_codes;
+    return 0;
+}
+
+static bool encode_obd_dtc(const char *code, uint8_t *out_hi, uint8_t *out_lo)
+{
+    if (!code || !out_hi || !out_lo) return false;
+    uint8_t type_bits = 0;
+    char c0 = (char)toupper((unsigned char)code[0]);
+    if      (c0 == 'P') type_bits = 0U;
+    else if (c0 == 'C') type_bits = 1U;
+    else if (c0 == 'B') type_bits = 2U;
+    else if (c0 == 'U') type_bits = 3U;
+    else return false;
+
+    if (code[1] < '0' || code[1] > '3') return false;
+    uint8_t d1 = (uint8_t)(code[1] - '0');
+
+    uint8_t nib[3];
+    for (int i = 0; i < 3; i++) {
+        char ch = (char)toupper((unsigned char)code[2 + i]);
+        if (ch >= '0' && ch <= '9')      nib[i] = (uint8_t)(ch - '0');
+        else if (ch >= 'A' && ch <= 'F') nib[i] = (uint8_t)(ch - 'A' + 10);
+        else return false;
+    }
+
+    *out_hi = (uint8_t)((type_bits << 6) | ((d1 & 0x03U) << 4) | (nib[0] & 0x0FU));
+    *out_lo = (uint8_t)(((nib[1] & 0x0FU) << 4) | (nib[2] & 0x0FU));
+    return true;
+}
+
 void gt86_elm327_ctx_init(gt86_elm327_ctx_t *ctx)
 {
     if (!ctx) return;
@@ -340,8 +374,10 @@ size_t gt86_elm327_process_cmd(gt86_elm327_ctx_t *ctx,
 
                     case 0x24:
                     case 0x34: { /* Measured Wideband Lambda / AFR */
-                        float afr = (snap.r_afr > 1.0f) ? snap.r_afr : 14.7f;
-                        uint16_t raw = clamp_u16((afr / 14.7f) * 32768.0f, 0.0f, 65535.0f);
+                        if (snap.r_afr <= 0.0f) {
+                            break; /* Unavailable -> NO DATA */
+                        }
+                        uint16_t raw = clamp_u16((snap.r_afr / 14.7f) * 32768.0f, 0.0f, 65535.0f);
                         resp[2] = (uint8_t)(raw >> 8);
                         resp[3] = (uint8_t)(raw & 0xFF);
                         resp[4] = 0x80;
@@ -364,8 +400,10 @@ size_t gt86_elm327_process_cmd(gt86_elm327_ctx_t *ctx,
                     }
 
                     case 0x44: { /* Commanded Equivalence Ratio / AFR */
-                        float afr = (snap.c_afr > 1.0f) ? snap.c_afr : 14.7f;
-                        uint16_t raw = clamp_u16((afr / 14.7f) * 32768.0f, 0.0f, 65535.0f);
+                        if (snap.c_afr <= 0.0f) {
+                            break; /* Unavailable -> NO DATA */
+                        }
+                        uint16_t raw = clamp_u16((snap.c_afr / 14.7f) * 32768.0f, 0.0f, 65535.0f);
                         resp[2] = (uint8_t)(raw >> 8);
                         resp[3] = (uint8_t)(raw & 0xFF);
                         rlen = 4;
@@ -450,11 +488,23 @@ size_t gt86_elm327_process_cmd(gt86_elm327_ctx_t *ctx,
                         break;
                 }
             }
-            /* ---- Mode 03: Stored DTCs (0 DTCs) ---- */
+            /* ---- Mode 03: Stored DTCs (ISO 15765-4 single-frame: max 2 DTCs -> 6 bytes <= 7-byte SF PCI) ---- */
             else if (mode == 0x03) {
+                char codes[2][6];
+                uint8_t raw_cnt = gt86_elm327_get_stored_dtcs(codes, 2U);
+                if (raw_cnt > 2U) raw_cnt = 2U;
                 resp[0] = 0x43;
-                resp[1] = 0x00;
-                rlen = 2;
+                uint8_t enc_cnt = 0;
+                for (uint8_t i = 0; i < raw_cnt; i++) {
+                    uint8_t hi = 0, lo = 0;
+                    if (encode_obd_dtc(codes[i], &hi, &lo)) {
+                        resp[2U + enc_cnt * 2U]      = hi;
+                        resp[2U + enc_cnt * 2U + 1U] = lo;
+                        enc_cnt++;
+                    }
+                }
+                resp[1] = enc_cnt;
+                rlen = 2U + (size_t)enc_cnt * 2U;
             }
 
             if (rlen > 0) {

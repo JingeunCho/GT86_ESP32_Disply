@@ -23,4 +23,5 @@ idf_component_register(
         gt86_display
         gt86_can
         gt86_ble
+        gt86_trip_fuel
 )

@@ -8,6 +8,9 @@
 
 #include "gt86_wot.h"
 #include "gt86_display.h"
+#include "gt86_settings.h"
+#include "gt86_can.h"
+#include "gt86_trip_fuel.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -19,6 +22,7 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "nvs_flash.h"
@@ -98,6 +102,7 @@ static char              s_del_name[48]   = {0};
 #define WOT_NOTIFY_DELETE       (1UL << 5)
 #define WOT_NOTIFY_USB_MSC_TOG  (1UL << 6)
 #define WOT_NOTIFY_USB_MSC_STOP (1UL << 7)
+#define WOT_NOTIFY_REBOOT       (1UL << 8)
 
 static gt86_wot_state_t  s_state          = GT86_WOT_STATE_IDLE;
 static bool              s_armed_req      = false;
@@ -193,15 +198,163 @@ static void wot_push_log_list_to_ui(void)
     gt86_display_set_wot_log_list(&ui_list);
 }
 
+static void execute_wot_save(void)
+{
+    uint32_t count = 0;
+    uint8_t  gear = 0;
+    uint16_t peak_rpm = 0;
+    wot_sample_t *save_ptr = NULL;
+
+    if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
+        count    = s_save_count;
+        gear     = s_save_gear;
+        peak_rpm = s_save_peak_rpm;
+        save_ptr = s_save_buf;
+        xSemaphoreGive(s_wot_mutex);
+    }
+
+    char path[96] = {0};
+    char name[48] = {0};
+    bool ok = false;
+
+    if (count > 0 && save_ptr != NULL && gt86_storage_is_ready()) {
+        /* Run NVS sequence increment & filename generation off telemetry mutex */
+        uint32_t seq = load_and_inc_seq();
+        build_filename(name, sizeof(name), seq, gear, peak_rpm);
+        snprintf(path, sizeof(path), "%s/%s", gt86_storage_dir(), name);
+
+        FILE *fp = fopen(path, "w");
+        if (fp != NULL) {
+            if (s_csv_iobuf != NULL) {
+                setvbuf(fp, s_csv_iobuf, _IOFBF, WOT_CSV_IOBUF_SIZE);
+            }
+            /* OFTv2 / datazap.me / Virtual Dyno compatible 3-line header (27 data channels: C + F temps) */
+            fprintf(fp, "Procede Data Log\r\n");
+            fprintf(fp, "OpenFlash Data File 1\r\n");
+            fprintf(fp, "27\r\n");
+            fprintf(fp,
+                    "Time[s],Engine Speed,Throttle,MAF Voltage,Engine Load,Knock Corr.,"
+                    "Intake Air T,Ignition adv,AFR,ST Fuel Trim,LT Fuel Trim,Adv Multiplier,"
+                    "FLKC,Command AFR,MAF,FBKC,Oil Temp,Coolant Temp,Vehicle Speed,Gear,"
+                    "Accel Pedal,VVT Int R,VVT Int L,VVT Exh R,VVT Exh L,"
+                    "Intake Air T (F),Oil Temp (F),Coolant Temp (F)\r\n");
+
+            int64_t t0 = save_ptr[0].ts_us;
+            for (uint32_t i = 0; i < count; i++) {
+                const wot_sample_t *s = &save_ptr[i];
+                float t_s = (float)(s->ts_us - t0) * 1e-6f;
+                float iat_f   = s->intake_temp_c * 1.8f + 32.0f;
+                float oil_f   = s->oil_temp_c    * 1.8f + 32.0f;
+                float water_f = s->water_temp_c  * 1.8f + 32.0f;
+                if (fprintf(fp,
+                        "%.2f,%u,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,"
+                        "%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%.1f,%.1f,%.1f,%.1f,%.1f,"
+                        "%.1f,%.1f,%.1f\r\n",
+                        t_s,
+                        (unsigned)s->rpm,
+                        s->throttle_pct,
+                        s->maf_voltage,
+                        s->engine_load,
+                        s->knock_corr_deg,
+                        s->intake_temp_c,
+                        s->ign_adv_deg,
+                        s->r_afr,
+                        s->stft_pct,
+                        s->ltft_pct,
+                        s->iam,
+                        s->flkc_deg,
+                        s->c_afr,
+                        s->maf_gps,
+                        s->fbkc_deg,
+                        s->oil_temp_c,
+                        s->water_temp_c,
+                        s->speed_kmh,
+                        (unsigned)s->gear,
+                        s->accel_pedal_pct,
+                        s->vvt_int_r_deg,
+                        s->vvt_int_l_deg,
+                        s->vvt_exh_r_deg,
+                        s->vvt_exh_l_deg,
+                        iat_f,
+                        oil_f,
+                        water_f) < 0) {
+                    break;
+                }
+                if ((i & 63U) == 63U) {
+                    vTaskDelay(1);
+                }
+            }
+            bool write_err = (ferror(fp) != 0);
+            int close_rc = fclose(fp);
+            if (!write_err && close_rc == 0) {
+                ok = true;
+                ESP_LOGI(TAG, "Saved WOT CSV: %s (%lu samples)", path, (unsigned long)count);
+            } else {
+                ESP_LOGE(TAG, "Write/close error on CSV: %s (ENOSPC?)", path);
+            }
+        } else {
+            ESP_LOGE(TAG, "Failed to open CSV for writing: %s", path);
+        }
+    }
+
+    uint32_t new_cnt = gt86_storage_count_logs();
+    if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
+        s_log_count   = new_cnt;
+        s_saved_at_us = esp_timer_get_time();
+        if (ok) {
+            memcpy(s_cur_filename, name, sizeof(s_cur_filename));
+            s_cur_filename[sizeof(s_cur_filename) - 1] = '\0';
+            snprintf(s_status_msg, sizeof(s_status_msg), "SAVED (%lu rows)", (unsigned long)count);
+            s_state = s_armed_req ? GT86_WOT_STATE_SAVED : GT86_WOT_STATE_IDLE;
+        } else {
+            snprintf(s_status_msg, sizeof(s_status_msg), "SAVE ERROR (STORAGE FULL?)");
+            s_state = s_armed_req ? GT86_WOT_STATE_ARMED : GT86_WOT_STATE_IDLE;
+        }
+        s_save_count = 0;
+        s_save_busy  = false;
+        xSemaphoreGive(s_wot_mutex);
+    }
+}
+
+static bool is_wot_save_pending(void)
+{
+    bool busy = false;
+    if (s_wot_mutex && xSemaphoreTake(s_wot_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        busy = s_save_busy;
+        xSemaphoreGive(s_wot_mutex);
+    }
+    return busy;
+}
+
 static void wot_saver_task(void *arg)
 {
     (void)arg;
     while (1) {
         uint32_t bits = 0;
-        xTaskNotifyWait(0, 0xFFFFFFFFUL, &bits, portMAX_DELAY);
+        (void)xTaskNotifyWait(0, 0xFFFFFFFFUL, &bits, pdMS_TO_TICKS(250));
+
+        /* Flush deferred Core 1 NVS commits and Core 0 prio-9 CAN SPIFFS logs on prio-3 worker */
+        gt86_settings_flush_pending_nvs();
+        gt86_trip_fuel_flush_pending_nvs();
+        gt86_can_flush_pending_logs();
+
+        if (bits == 0U) {
+            continue;
+        }
+
+        if (bits & WOT_NOTIFY_REBOOT) {
+            gt86_settings_flush_pending_nvs_now();
+            gt86_trip_fuel_flush_pending_nvs();
+            vTaskDelay(pdMS_TO_TICKS(20));
+            ESP_LOGW(TAG, "Pre-reboot NVS flush complete; restarting ESP32...");
+            esp_restart();
+        }
 
         if (bits & WOT_NOTIFY_USB_MSC_STOP) {
             gt86_usb_msc_stop();
+            if (is_wot_save_pending()) {
+                execute_wot_save();
+            }
             uint32_t cnt = gt86_storage_count_logs();
             if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
                 s_log_count = cnt;
@@ -210,6 +363,9 @@ static void wot_saver_task(void *arg)
         } else if (bits & WOT_NOTIFY_USB_MSC_TOG) {
             if (gt86_usb_msc_is_active()) {
                 gt86_usb_msc_stop();
+                if (is_wot_save_pending()) {
+                    execute_wot_save();
+                }
                 uint32_t cnt = gt86_storage_count_logs();
                 if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
                     s_log_count = cnt;
@@ -217,6 +373,12 @@ static void wot_saver_task(void *arg)
                 }
             } else {
                 gt86_wot_set_armed(false);
+                /* Flush any pending WOT save BEFORE unmounting MicroSD for USB MSC */
+                if ((bits & WOT_NOTIFY_SAVE) || is_wot_save_pending()) {
+                    execute_wot_save();
+                    bits &= ~WOT_NOTIFY_SAVE;
+                    (void)ulTaskNotifyValueClear(NULL, WOT_NOTIFY_SAVE);
+                }
                 (void)gt86_usb_msc_start();
             }
         }
@@ -260,120 +422,13 @@ static void wot_saver_task(void *arg)
             continue;
         }
 
-        uint32_t count = 0;
-        uint8_t  gear = 0;
-        uint16_t peak_rpm = 0;
-        wot_sample_t *save_ptr = NULL;
-
-        if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
-            count    = s_save_count;
-            gear     = s_save_gear;
-            peak_rpm = s_save_peak_rpm;
-            save_ptr = s_save_buf;
-            xSemaphoreGive(s_wot_mutex);
+        /* Defer WOT CSV flush if USB MSC currently owns MicroSD */
+        if (gt86_usb_msc_is_active()) {
+            ESP_LOGW(TAG, "USB MSC active; deferring WOT CSV save until USB Disk Mode exits");
+            continue;
         }
 
-        char path[96] = {0};
-        char name[48] = {0};
-        bool ok = false;
-
-        if (count > 0 && save_ptr != NULL && gt86_storage_is_ready()) {
-            /* Run NVS sequence increment & filename generation off telemetry mutex */
-            uint32_t seq = load_and_inc_seq();
-            build_filename(name, sizeof(name), seq, gear, peak_rpm);
-            snprintf(path, sizeof(path), "%s/%s", gt86_storage_dir(), name);
-
-            FILE *fp = fopen(path, "w");
-            if (fp != NULL) {
-                if (s_csv_iobuf != NULL) {
-                    setvbuf(fp, s_csv_iobuf, _IOFBF, WOT_CSV_IOBUF_SIZE);
-                }
-                /* OFTv2 / datazap.me / Virtual Dyno compatible 3-line header (27 data channels: C + F temps) */
-                fprintf(fp, "Procede Data Log\r\n");
-                fprintf(fp, "OpenFlash Data File 1\r\n");
-                fprintf(fp, "27\r\n");
-                fprintf(fp,
-                        "Time[s],Engine Speed,Throttle,MAF Voltage,Engine Load,Knock Corr.,"
-                        "Intake Air T,Ignition adv,AFR,ST Fuel Trim,LT Fuel Trim,Adv Multiplier,"
-                        "FLKC,Command AFR,MAF,FBKC,Oil Temp,Coolant Temp,Vehicle Speed,Gear,"
-                        "Accel Pedal,VVT Int R,VVT Int L,VVT Exh R,VVT Exh L,"
-                        "Intake Air T (F),Oil Temp (F),Coolant Temp (F)\r\n");
-
-                int64_t t0 = save_ptr[0].ts_us;
-                for (uint32_t i = 0; i < count; i++) {
-                    const wot_sample_t *s = &save_ptr[i];
-                    float t_s = (float)(s->ts_us - t0) * 1e-6f;
-                    float iat_f   = s->intake_temp_c * 1.8f + 32.0f;
-                    float oil_f   = s->oil_temp_c    * 1.8f + 32.0f;
-                    float water_f = s->water_temp_c  * 1.8f + 32.0f;
-                    if (fprintf(fp,
-                            "%.2f,%u,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,"
-                            "%.2f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%u,%.1f,%.1f,%.1f,%.1f,%.1f,"
-                            "%.1f,%.1f,%.1f\r\n",
-                            t_s,
-                            (unsigned)s->rpm,
-                            s->throttle_pct,
-                            s->maf_voltage,
-                            s->engine_load,
-                            s->knock_corr_deg,
-                            s->intake_temp_c,
-                            s->ign_adv_deg,
-                            s->r_afr,
-                            s->stft_pct,
-                            s->ltft_pct,
-                            s->iam,
-                            s->flkc_deg,
-                            s->c_afr,
-                            s->maf_gps,
-                            s->fbkc_deg,
-                            s->oil_temp_c,
-                            s->water_temp_c,
-                            s->speed_kmh,
-                            (unsigned)s->gear,
-                            s->accel_pedal_pct,
-                            s->vvt_int_r_deg,
-                            s->vvt_int_l_deg,
-                            s->vvt_exh_r_deg,
-                            s->vvt_exh_l_deg,
-                            iat_f,
-                            oil_f,
-                            water_f) < 0) {
-                        break;
-                    }
-                    if ((i & 63U) == 63U) {
-                        vTaskDelay(1);
-                    }
-                }
-                bool write_err = (ferror(fp) != 0);
-                int close_rc = fclose(fp);
-                if (!write_err && close_rc == 0) {
-                    ok = true;
-                    ESP_LOGI(TAG, "Saved WOT CSV: %s (%lu samples)", path, (unsigned long)count);
-                } else {
-                    ESP_LOGE(TAG, "Write/close error on CSV: %s (ENOSPC?)", path);
-                }
-            } else {
-                ESP_LOGE(TAG, "Failed to open CSV for writing: %s", path);
-            }
-        }
-
-        uint32_t new_cnt = gt86_storage_count_logs();
-        if (xSemaphoreTake(s_wot_mutex, portMAX_DELAY) == pdTRUE) {
-            s_log_count   = new_cnt;
-            s_saved_at_us = esp_timer_get_time();
-            if (ok) {
-                memcpy(s_cur_filename, name, sizeof(s_cur_filename));
-                s_cur_filename[sizeof(s_cur_filename) - 1] = '\0';
-                snprintf(s_status_msg, sizeof(s_status_msg), "SAVED (%lu rows)", (unsigned long)count);
-                s_state = s_armed_req ? GT86_WOT_STATE_SAVED : GT86_WOT_STATE_IDLE;
-            } else {
-                snprintf(s_status_msg, sizeof(s_status_msg), "SAVE ERROR (STORAGE FULL?)");
-                s_state = s_armed_req ? GT86_WOT_STATE_ARMED : GT86_WOT_STATE_IDLE;
-            }
-            s_save_count = 0;
-            s_save_busy  = false;
-            xSemaphoreGive(s_wot_mutex);
-        }
+        execute_wot_save();
     }
 }
 
@@ -445,6 +500,7 @@ esp_err_t gt86_wot_init(void)
     }
 
     (void)gt86_storage_init();
+    gt86_wifi_web_init();
     s_log_count = gt86_storage_count_logs();
 
     /* Allocate recording, pre-trigger & 8 KB CSV stdio buffers in 8 MB Octal PSRAM */
@@ -468,7 +524,7 @@ esp_err_t gt86_wot_init(void)
         nvs_close(h);
     }
 
-    xTaskCreatePinnedToCore(wot_saver_task, "wot_saver", 8192, NULL, 3, &s_saver_task, 0);
+    xTaskCreatePinnedToCore(wot_saver_task, "wot_saver", 6144, NULL, 3, &s_saver_task, 0);
     ESP_LOGI(TAG, "WOT Logger ready (%s, %lu existing CSVs, PSRAM cap=%u rows)",
              gt86_storage_is_sd() ? "MicroSD" : "SPIFFS",
              (unsigned long)s_log_count, (unsigned)WOT_REC_BUF_CAP);
@@ -500,10 +556,8 @@ void gt86_wot_set_armed(bool armed)
         xSemaphoreGive(s_wot_mutex);
     }
 
-    /* Offload SD remount & directory scan to Core 0 worker task (never block Core 1 LVGL!) */
-    if (armed && s_saver_task) {
-        xTaskNotify(s_saver_task, WOT_NOTIFY_REMOUNT_SD, eSetBits);
-    }
+    /* Avoid triggering blocking SPI2/I2C SD remount during Tile (1,0)<->(1,1) swipe animation;
+     * SD is mounted at boot and refreshed on-demand when opening LOGS or starting USB Disk Mode. */
 }
 
 void gt86_wot_request_wifi_toggle(void)
@@ -555,6 +609,15 @@ void gt86_wot_request_usb_msc_stop(void)
 {
     if (s_saver_task) {
         xTaskNotify(s_saver_task, WOT_NOTIFY_USB_MSC_STOP, eSetBits);
+    }
+}
+
+void gt86_wot_request_reboot(void)
+{
+    if (s_saver_task) {
+        xTaskNotify(s_saver_task, WOT_NOTIFY_REBOOT, eSetBits);
+    } else {
+        esp_restart();
     }
 }
 
@@ -770,4 +833,9 @@ void gt86_wot_set_time_synced(int64_t unix_epoch_sec, int tz_offset_min)
     s_time_synced   = true;
     ESP_LOGI(TAG, "System clock synced via Web UI: epoch=%lld (tz=%+d min)",
              (long long)unix_epoch_sec, tz_offset_min);
+}
+
+int gt86_wot_get_tz_offset_min(void)
+{
+    return s_tz_offset_min;
 }
