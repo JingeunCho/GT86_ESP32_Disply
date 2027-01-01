@@ -1144,7 +1144,7 @@ esp_err_t gt86_display_init(void)
         .psram_trans_align = 64,
         .num_fbs = 1, /* Single PSRAM FB scanned via bounce buffer; LVGL draws in internal SRAM */
 #if defined(ESP_IDF_VERSION_MAJOR) && (ESP_IDF_VERSION_MAJOR >= 5)
-        .bounce_buffer_size_px = LCD_H_RES * 10,
+        .bounce_buffer_size_px = LCD_H_RES * 12,
 #endif
         .clk_src = LCD_CLK_SRC_DEFAULT,
         .disp_gpio_num = -1,
@@ -1212,14 +1212,14 @@ esp_err_t gt86_display_init(void)
 #if defined(LVGL_VERSION_MAJOR) && (LVGL_VERSION_MAJOR >= 9)
     static uint8_t *buf1 = NULL;
     static uint8_t *buf2 = NULL;
-    const size_t buf_px = (size_t)LCD_H_RES * 8U;
+    const size_t buf_px = (size_t)LCD_H_RES * 10U;
     const size_t buf_bytes = buf_px * sizeof(uint16_t);
 #ifdef LV_DRAW_BUF_ALIGN
     const size_t buf_align = ((size_t)LV_DRAW_BUF_ALIGN > 4U) ? (size_t)LV_DRAW_BUF_ALIGN : 4U;
 #else
     const size_t buf_align = 4U;
 #endif
-    /* Single partial Internal SRAM buffer (12.8 KB) to avoid PSRAM bus contention with RGB LCD DMA */
+    /* Single partial Internal SRAM buffer (16 KB) to avoid PSRAM bus contention with RGB LCD DMA */
     if (!buf1) {
 #if __has_include("esp_heap_caps.h")
         buf1 = (uint8_t *)heap_caps_aligned_alloc(buf_align, buf_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);

@@ -556,10 +556,8 @@ void gt86_wot_set_armed(bool armed)
         xSemaphoreGive(s_wot_mutex);
     }
 
-    /* Offload SD remount & directory scan to Core 0 worker task (never block Core 1 LVGL!) */
-    if (armed && s_saver_task) {
-        xTaskNotify(s_saver_task, WOT_NOTIFY_REMOUNT_SD, eSetBits);
-    }
+    /* Avoid triggering blocking SPI2/I2C SD remount during Tile (1,0)<->(1,1) swipe animation;
+     * SD is mounted at boot and refreshed on-demand when opening LOGS or starting USB Disk Mode. */
 }
 
 void gt86_wot_request_wifi_toggle(void)
